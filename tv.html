@@ -45,6 +45,8 @@ main{flex:1;display:flex;flex-direction:column;justify-content:center;align-item
 .nav{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .nav button{background:var(--bg2);border:2px solid var(--line);padding:0 20px}
 .nav .go{background:var(--gold);color:#1b1500;border-color:var(--gold);font-weight:700}
+.vol{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:15px}
+.vol input{width:clamp(100px,14vw,200px);accent-color:var(--gold);min-height:44px}
 .help{color:var(--mute);font-size:14px}
 .setup{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:clamp(16px,3vw,48px);align-items:center;width:min(1100px,100%);text-align:left}
 .names{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -66,7 +68,7 @@ main{flex:1;display:flex;flex-direction:column;justify-content:center;align-item
   <header><h1>Quiz du nouvel an</h1><span id="step"><span class="dot off"></span>Connexion…</span></header>
   <main id="main"><p class="big">Chargement…</p></main>
   <section class="teams" id="teams"></section>
-  <div class="nav"><button id="prev">← Retour</button><span class="help">Espace ou → pour avancer · ← pour revenir · M pour la musique · F pour le plein écran</span><button id="next" class="go">Suivant →</button></div>
+  <div class="nav"><button id="prev">← Retour</button><label class="vol" for="vol">Volume <input type="range" id="vol" min="0" max="100" step="5" value="80" aria-label="Volume de la musique"><span id="volv">80 %</span></label><span class="help">Espace ou → avancer · ← revenir · M musique · + / − volume · F plein écran</span><button id="next" class="go">Suivant →</button></div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="data.js"></script>
@@ -111,6 +113,11 @@ const ranking = () => T.map((n, i) => ({ n, s: total(i) })).sort((a, b) => b.s -
 
 // Musique : extrait de 30 s trouvé sur Deezer au moment de la manche
 const au = new Audio(); au.preload = "auto";
+let vol = 80; try { const v = +localStorage.getItem("quizVol"); if (localStorage.getItem("quizVol") !== null && v >= 0 && v <= 100) vol = v } catch (e) {}
+function setVol(v) { vol = Math.max(0, Math.min(100, Math.round(v / 5) * 5)); au.volume = vol / 100; $("vol").value = vol; $("volv").textContent = vol + " %"; try { localStorage.setItem("quizVol", vol) } catch (e) {} }
+setVol(vol);
+$("vol").addEventListener("input", e => setVol(+e.target.value));
+$("vol").addEventListener("change", e => e.target.blur());
 const M = {};
 function jsonp(url) { return new Promise((res, rej) => { const cb = "dz" + Math.random().toString(36).slice(2), s = document.createElement("script"); const done = () => { delete window[cb]; s.remove() }; window[cb] = d => { done(); res(d) }; s.onerror = () => { done(); rej(new Error("réseau")) }; s.src = url + (url.includes("?") ? "&" : "?") + "output=jsonp&callback=" + cb; document.head.appendChild(s); setTimeout(() => { done(); rej(new Error("délai")) }, 8000) }) }
 async function find(k) {
@@ -235,7 +242,9 @@ async function reset() {
 $("next").addEventListener("click", next);
 $("prev").addEventListener("click", prev);
 document.addEventListener("keydown", e => {
-  if (e.target.tagName === "INPUT") return;
+  if (e.target.tagName === "INPUT" && e.target.type !== "range") return;
+  if (e.key === "+" || e.key === "=" || e.key === "ArrowUp") { e.preventDefault(); setVol(vol + 10); return }
+  if (e.key === "-" || e.key === "ArrowDown") { e.preventDefault(); setVol(vol - 10); return }
   if (e.key === " " || e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); next() }
   if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); prev() }
   if (e.key === "m" || e.key === "M") { if (au.src && !au.paused) au.pause(); else if (M[S.r]?.s === "ok") { if (!au.src || au.ended) play(); else au.play().catch(() => {}) } }
