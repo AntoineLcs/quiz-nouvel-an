@@ -77,7 +77,7 @@ import { put, del, watch, watchOnline } from "./fb.js";
 {
 // Questions brouillées pour ne pas être lisibles dans le code source
 const R = (() => { const k = "bonne-annee-2027", b = atob(window.QZ), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i) ^ k.charCodeAt(i % k.length); return JSON.parse(new TextDecoder().decode(u)); })();
-const PTS = [5, 3, 2, 1, 0], BONUS = 2, LISTEN = 30;
+const PTS = [5, 3, 2, 1, 0], BONUS = 2, LISTEN = 30, CLIP = 20;
 const PH = ["intro", "listen", "reveal", "q", "qa", "score"];
 const STAGE = { cash: "Cash", carre: "Carré", duo: "Duo" };
 const DEF = ["Équipe 1", "Équipe 2", "Équipe 3", "Équipe 4"];
@@ -116,6 +116,8 @@ const au = new Audio(); au.preload = "auto";
 let vol = 80; try { const v = +localStorage.getItem("quizVol"); if (localStorage.getItem("quizVol") !== null && v >= 0 && v <= 100) vol = v } catch (e) {}
 function setVol(v) { vol = Math.max(0, Math.min(100, Math.round(v / 5) * 5)); au.volume = vol / 100; $("vol").value = vol; $("volv").textContent = vol + " %"; try { localStorage.setItem("quizVol", vol) } catch (e) {} }
 setVol(vol);
+// Coupe l'extrait à CLIP secondes, avec un fondu sur la dernière seconde et demie
+au.addEventListener("timeupdate", () => { const t = au.currentTime; if (t >= CLIP) { au.pause(); au.volume = vol / 100 } else au.volume = vol / 100 * Math.min(1, (CLIP - t) / 1.5) });
 $("vol").addEventListener("input", e => setVol(+e.target.value));
 $("vol").addEventListener("change", e => e.target.blur());
 const M = {};
@@ -135,7 +137,7 @@ async function load(k) { M[k] = { s: "wait" }; const u = await find(k); M[k] = u
 function music() {
   const el = $("mus"); if (!el) return;
   if (S.start) { const ok = Object.values(M).filter(m => m.s === "ok").length, ko = R.map((r, k) => M[k]?.s === "ko" ? k + 1 : 0).filter(Boolean); el.textContent = ok + ko.length < R.length ? `Recherche des musiques… ${ok} / ${R.length}` : ko.length ? `Musiques : ${ok} / ${R.length} trouvées. À lancer toi-même : manche ${ko.join(", ")}` : `Musiques : les ${R.length} extraits sont prêts`; return }
-  const m = M[S.r]; el.textContent = !m || m.s === "wait" ? "Recherche de l'extrait…" : m.s === "ok" ? "Extrait prêt, il démarre avec le chrono" : "Extrait introuvable : lance la chanson toi-même";
+  const m = M[S.r]; el.textContent = !m || m.s === "wait" ? "Recherche de l'extrait…" : m.s === "ok" ? "Extrait prêt : 20 secondes de musique, 30 pour répondre" : "Extrait introuvable : lance la chanson toi-même";
 }
 function play() { const m = M[S.r]; if (m?.s !== "ok") return; au.src = m.u; au.currentTime = 0; au.play().catch(() => { const el = $("mus"); if (el) el.textContent = "Le navigateur a bloqué le son : appuie sur M pour lancer l'extrait" }) }
 
@@ -247,7 +249,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "-" || e.key === "ArrowDown") { e.preventDefault(); setVol(vol - 10); return }
   if (e.key === " " || e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); next() }
   if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); prev() }
-  if (e.key === "m" || e.key === "M") { if (au.src && !au.paused) au.pause(); else if (M[S.r]?.s === "ok") { if (!au.src || au.ended) play(); else au.play().catch(() => {}) } }
+  if (e.key === "m" || e.key === "M") { if (au.src && !au.paused) au.pause(); else if (M[S.r]?.s === "ok") { if (!au.src || au.ended || au.currentTime >= CLIP) play(); else au.play().catch(() => {}) } }
   if (e.key === "f" || e.key === "F") { const d = document.documentElement; (document.fullscreenElement ? document.exitFullscreen() : d.requestFullscreen?.())?.catch?.(() => {}) }
 });
 $("teams").addEventListener("click", e => {
