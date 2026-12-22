@@ -45,8 +45,15 @@ main{flex:1;display:flex;flex-direction:column;justify-content:center;align-item
 .nav{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .nav button{background:var(--bg2);border:2px solid var(--line);padding:0 20px}
 .nav .go{background:var(--gold);color:#1b1500;border-color:var(--gold);font-weight:700}
-.vol{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:15px}
-.vol input{width:clamp(100px,14vw,200px);accent-color:var(--gold);min-height:44px}
+.vol{display:flex;align-items:center;gap:12px;background:var(--bg2);border:2px solid var(--line);border-radius:999px;padding:4px 18px 4px 6px}
+.vol button{border:0;display:grid;place-items:center;width:44px;height:44px;min-height:44px;border-radius:50%;background:transparent;color:var(--gold)}
+.vol button:hover{background:var(--line)}
+.vol span{min-width:2.2em;text-align:right;color:var(--gold);font-weight:600;font-variant-numeric:tabular-nums}
+.vol input{padding:0;border:0;min-height:0;--v:80%;-webkit-appearance:none;appearance:none;width:clamp(110px,14vw,200px);height:8px;border-radius:999px;background:linear-gradient(90deg,var(--pink),var(--gold)) 0/var(--v) 100% no-repeat,var(--line);cursor:pointer;margin:0}
+.vol input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--gold);border:3px solid var(--bg);box-shadow:0 0 0 2px var(--gold),0 0 14px rgba(255,200,61,.6);transition:transform .15s}
+.vol input::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--gold);border:3px solid var(--bg);box-shadow:0 0 0 2px var(--gold),0 0 14px rgba(255,200,61,.6)}
+.vol input:hover::-webkit-slider-thumb{transform:scale(1.15)}
+.vol input:focus-visible{outline:3px solid var(--gold);outline-offset:6px}
 .help{color:var(--mute);font-size:14px}
 .setup{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:clamp(16px,3vw,48px);align-items:center;width:min(1100px,100%);text-align:left}
 .names{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -68,7 +75,7 @@ main{flex:1;display:flex;flex-direction:column;justify-content:center;align-item
   <header><h1>Quiz du nouvel an</h1><span id="step"><span class="dot off"></span>Connexion…</span></header>
   <main id="main"><p class="big">Chargement…</p></main>
   <section class="teams" id="teams"></section>
-  <div class="nav"><button id="prev">← Retour</button><label class="vol" for="vol">Volume <input type="range" id="vol" min="0" max="100" step="5" value="80" aria-label="Volume de la musique"><span id="volv">80 %</span></label><span class="help">Espace ou → avancer · ← revenir · M musique · + / − volume · F plein écran</span><button id="next" class="go">Suivant →</button></div>
+  <div class="nav"><button id="prev">← Retour</button><div class="vol"><button id="mute" aria-label="Couper ou remettre le son"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path id="w1" d="M16 9.5a3.5 3.5 0 0 1 0 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path id="w2" d="M18.5 7a7 7 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path id="wx" d="M16 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><input type="range" id="vol" min="0" max="100" step="5" value="80" aria-label="Volume de la musique"><span id="volv">80</span></div><span class="help">Espace ou → avancer · ← revenir · M musique · + / − volume · F plein écran</span><button id="next" class="go">Suivant →</button></div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="data.js"></script>
@@ -114,7 +121,15 @@ const ranking = () => T.map((n, i) => ({ n, s: total(i) })).sort((a, b) => b.s -
 // Musique : extrait de 30 s trouvé sur Deezer au moment de la manche
 const au = new Audio(); au.preload = "auto";
 let vol = 80; try { const v = +localStorage.getItem("quizVol"); if (localStorage.getItem("quizVol") !== null && v >= 0 && v <= 100) vol = v } catch (e) {}
-function setVol(v) { vol = Math.max(0, Math.min(100, Math.round(v / 5) * 5)); au.volume = vol / 100; $("vol").value = vol; $("volv").textContent = vol + " %"; try { localStorage.setItem("quizVol", vol) } catch (e) {} }
+let before = 80;
+function setVol(v) {
+  vol = Math.max(0, Math.min(100, Math.round(v / 5) * 5)); au.volume = vol / 100;
+  const s = $("vol"); s.value = vol; s.style.setProperty("--v", vol + "%"); $("volv").textContent = vol;
+  $("w1").style.display = vol > 0 ? "" : "none"; $("w2").style.display = vol > 50 ? "" : "none"; $("wx").style.display = vol > 0 ? "none" : "";
+  if (vol > 0) before = vol;
+  try { localStorage.setItem("quizVol", vol) } catch (e) {}
+}
+$("mute").addEventListener("click", e => { setVol(vol > 0 ? 0 : before); e.currentTarget.blur() });
 setVol(vol);
 // Coupe l'extrait à CLIP secondes, avec un fondu sur la dernière seconde et demie
 au.addEventListener("timeupdate", () => { const t = au.currentTime; if (t >= CLIP) { au.pause(); au.volume = vol / 100 } else au.volume = vol / 100 * Math.min(1, (CLIP - t) / 1.5) });
