@@ -51,6 +51,7 @@ main{flex:1;display:flex;flex-direction:column;justify-content:center;align-item
 .qr{background:#fff;padding:14px;border-radius:18px;display:grid;place-items:center}
 .qr img,.qr canvas{display:block;width:clamp(160px,22vw,280px)!important;height:auto!important}
 .url{font-size:clamp(14px,1.4vw,18px);color:var(--gold);word-break:break-all}
+.slot{background:var(--bg2);border:2px solid var(--line);border-radius:12px;padding:12px 14px;font-size:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .reset{background:transparent;border:2px solid var(--line);padding:0 16px;color:var(--mute)}
 .ans{background:var(--bg2);border:3px solid var(--gold);border-radius:22px;padding:clamp(16px,3vh,32px) clamp(20px,3vw,48px)}
 .mini{position:fixed;right:clamp(12px,2.5vw,32px);top:clamp(56px,8vh,90px);display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;color:var(--mute)}
@@ -65,7 +66,7 @@ main{flex:1;display:flex;flex-direction:column;justify-content:center;align-item
   <header><h1>Quiz du nouvel an</h1><span id="step"><span class="dot off"></span>Connexion…</span></header>
   <main id="main"><p class="big">Chargement…</p></main>
   <section class="teams" id="teams"></section>
-  <div class="nav"><button id="prev">← Retour</button><span class="help">Espace ou → pour avancer · ← pour revenir · F pour le plein écran</span><button id="next" class="go">Suivant →</button></div>
+  <div class="nav"><button id="prev">← Retour</button><span class="help">Espace ou → pour avancer · ← pour revenir · M pour la musique · F pour le plein écran</span><button id="next" class="go">Suivant →</button></div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="data.js"></script>
@@ -74,59 +75,82 @@ import { put, del, watch, watchOnline } from "./fb.js";
 {
 // Questions brouillées pour ne pas être lisibles dans le code source
 const R = (() => { const k = "bonne-annee-2027", b = atob(window.QZ), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i) ^ k.charCodeAt(i % k.length); return JSON.parse(new TextDecoder().decode(u)); })();
-const BT = [5, 3, 1, 0], BONUS = 2, CASH = 20, CARRE = 15;
-const PH = ["intro", "cash", "carre", "duo", "reveal", "q", "qa", "score"];
+const PTS = [5, 3, 2, 1, 0], BONUS = 2, LISTEN = 30;
+const PH = ["intro", "listen", "reveal", "q", "qa", "score"];
 const STAGE = { cash: "Cash", carre: "Carré", duo: "Duo" };
+const DEF = ["Équipe 1", "Équipe 2", "Équipe 3", "Équipe 4"];
 const L = "ABCD";
 const PHONE = new URL("./", location.href).href;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const $ = id => document.getElementById(id);
 
-let S = { start: true, end: false, r: 0, p: 0, teams: ["Équipe 1", "Équipe 2", "Équipe 3", "Équipe 4"], ov: {}, ovq: {} };
-let A = {}, tick = null, online = false, stepText = "";
+let S = { start: true, end: false, r: 0, p: 0, ov: {}, ovq: {} };
+let seen = false, A = {}, T = DEF.slice(), tick = null, online = false, stepText = "";
 const showStep = () => { $("step").innerHTML = `<span class="dot ${online ? '' : 'off'}"></span>${esc(stepText)}${online ? '' : ' · hors ligne'}` };
-
-const save = () => { try { localStorage.setItem("quizNY2", JSON.stringify(S)) } catch (e) {} };
+const save = () => { try { localStorage.setItem("quizNY3", JSON.stringify(S)) } catch (e) {} };
 const correct = r => r.song + " — " + r.art;
 const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
 function lev(a, b) { const d = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t } } return d[b.length] }
-function cashOk(text, song) { const n = norm(text), t = norm(song); if (!n) return false; if (n.includes(t)) return true; return lev(n, t) <= Math.max(1, Math.floor(t.length * .3)) }
+// Accepte les petites fautes et les réponses partielles assez longues
+function near(text, ref) { const n = norm(text), t = norm(ref); if (!n) return false; if (n.includes(t)) return true; if (t.includes(n) && n.length >= Math.max(4, t.length * .5)) return true; return lev(n, t) <= Math.max(1, Math.floor(t.length * .3)) }
 
-// Points du blind test : réglage manuel s'il existe, sinon calcul automatique
-function btIdx(k, t) {
-  const o = S.ov[k]?.[t]; if (o != null) return o;
-  const a = A[k]?.bt?.[t], r = R[k]; if (!a) return 3;
+// Points du blind test : correction manuelle si elle existe, sinon calcul automatique
+function auto(k, t) {
+  const a = A[k]?.bt?.[t], r = R[k]; if (!a) return 0;
   const win = r.c4.indexOf(correct(r));
-  if (a.s === "cash") return cashOk(a.text, r.song) ? 0 : 3;
-  if (a.s === "carre") return a.i === win ? 1 : 3;
-  if (a.s === "duo") return a.i === win ? 2 : 3;
-  return 3;
+  if (a.s === "cash") return (near(a.title, r.song) ? 3 : 0) + (near(a.artist, r.art) ? 2 : 0);
+  if (a.s === "carre") return a.i === win ? 3 : 0;
+  if (a.s === "duo") return a.i === win ? 1 : 0;
+  return 0;
 }
+const btPts = (k, t) => S.ov[k]?.[t] ?? auto(k, t);
 function bqOk(k, t) { const o = S.ovq[k]?.[t]; if (o != null) return o; const a = A[k]?.bq?.[t]; return !!a && a.i === R[k].a }
 const reached = (k, ph) => S.end || k < S.r || (k === S.r && !S.start && S.p >= PH.indexOf(ph));
-function total(t) { let s = 0; for (let k = 0; k < R.length; k++) { if (reached(k, "reveal")) s += BT[btIdx(k, t)]; if (reached(k, "qa") && bqOk(k, t)) s += BONUS } return s }
+function total(t) { let s = 0; for (let k = 0; k < R.length; k++) { if (reached(k, "reveal")) s += btPts(k, t); if (reached(k, "qa") && bqOk(k, t)) s += BONUS } return s }
+const ranking = () => T.map((n, i) => ({ n, s: total(i) })).sort((a, b) => b.s - a.s);
+
+// Musique : extrait de 30 s trouvé sur Deezer au moment de la manche
+const au = new Audio(); au.preload = "auto";
+const M = {};
+function jsonp(url) { return new Promise((res, rej) => { const cb = "dz" + Math.random().toString(36).slice(2), s = document.createElement("script"); const done = () => { delete window[cb]; s.remove() }; window[cb] = d => { done(); res(d) }; s.onerror = () => { done(); rej(new Error("réseau")) }; s.src = url + (url.includes("?") ? "&" : "?") + "output=jsonp&callback=" + cb; document.head.appendChild(s); setTimeout(() => { done(); rej(new Error("délai")) }, 8000) }) }
+async function find(k) {
+  const r = R[k], qs = [`artist:"${r.art}" track:"${r.song}"`, `${r.song} ${r.art}`];
+  for (const q of qs) {
+    try {
+      const d = await jsonp("https://api.deezer.com/search?limit=10&q=" + encodeURIComponent(q));
+      const hit = (d.data || []).find(x => x.preview && near(x.artist?.name, r.art));
+      if (hit) return hit.preview;
+    } catch (e) {}
+  }
+  return null;
+}
+async function load(k) { M[k] = { s: "wait" }; const u = await find(k); M[k] = u ? { s: "ok", u } : { s: "ko" }; music() }
+function music() {
+  const el = $("mus"); if (!el) return;
+  if (S.start) { const ok = Object.values(M).filter(m => m.s === "ok").length, ko = R.map((r, k) => M[k]?.s === "ko" ? k + 1 : 0).filter(Boolean); el.textContent = ok + ko.length < R.length ? `Recherche des musiques… ${ok} / ${R.length}` : ko.length ? `Musiques : ${ok} / ${R.length} trouvées. À lancer toi-même : manche ${ko.join(", ")}` : `Musiques : les ${R.length} extraits sont prêts`; return }
+  const m = M[S.r]; el.textContent = !m || m.s === "wait" ? "Recherche de l'extrait…" : m.s === "ok" ? "Extrait prêt, il démarre avec le chrono" : "Extrait introuvable : lance la chanson toi-même";
+}
+function play() { const m = M[S.r]; if (m?.s !== "ok") return; au.src = m.u; au.currentTime = 0; au.play().catch(() => { const el = $("mus"); if (el) el.textContent = "Le navigateur a bloqué le son : appuie sur M pour lancer l'extrait" }) }
 
 function timer(sec) { clearInterval(tick); let left = sec; const show = () => { const e = $("tm"); if (e) e.textContent = left > 0 ? left : "Stop !" }; show(); tick = setInterval(() => { left--; show(); if (left <= 0) clearInterval(tick) }, 1000) }
 function qr(el, size) { if (!el || !window.QRCode) return; el.innerHTML = ""; new QRCode(el, { text: PHONE, width: size, height: size, colorDark: "#0b1033", colorLight: "#ffffff" }) }
 function choices(list, win, show) { return '<div class="grid">' + list.map((c, i) => `<div class="ch c${i} ${show && i !== win ? 'off' : ''} ${show && i === win ? 'win' : ''}"><b>${L[i]}</b><span>${esc(c)}</span></div>`).join('') + '</div>' }
 function board(order) { const max = Math.max(1, ...order.map(o => o.s)); return '<div class="board">' + order.map(o => `<div class="row"><span class="nm">${esc(o.n)}</span><span class="bar"><i style="width:${o.s / max * 100}%"></i></span><span class="sc">${o.s}</span></div>`).join('') + '</div>' }
-const ranking = () => S.teams.map((n, i) => ({ n, s: total(i) })).sort((a, b) => b.s - a.s);
 
 // Ce que voient les téléphones
 function live() {
   if (S.start) return { ph: "setup", at: Date.now() };
   if (S.end) return { ph: "end", at: Date.now() };
   const r = R[S.r], ph = PH[S.p], o = { r: S.r, n: R.length, ph, at: Date.now() };
-  if (ph === "carre") o.choices = r.c4.map((t, i) => ({ i, t }));
-  if (ph === "duo") o.choices = r.c4.map((t, i) => ({ i, t })).filter(c => r.c2.includes(c.t));
+  if (ph === "listen") { o.c4 = r.c4.map((t, i) => ({ i, t })); o.c2 = o.c4.filter(c => r.c2.includes(c.t)) }
   if (ph === "q") { o.q = r.q; o.choices = r.o.map((t, i) => ({ i, t })) }
   return o;
 }
 function sync() {
   if (!online) return;
+  if (!seen) put("teams", T);
   put("live", live());
-  put("teams", S.teams);
-  const sc = {}; S.teams.forEach((_, i) => sc[i] = total(i)); put("scores", sc);
+  const sc = {}; T.forEach((_, i) => sc[i] = total(i)); put("scores", sc);
 }
 
 function render() {
@@ -135,9 +159,10 @@ function render() {
   if (S.start) {
     st = "Préparation";
     h = `<p class="big pop">Bonne année <span class="gold">2027</span> !</p>
-    <div class="setup"><div><p class="sub">Noms des équipes</p><div class="names">${S.teams.map((t, i) => `<input id="team${i}" aria-label="Nom de l'équipe ${i + 1}" value="${esc(t)}">`).join('')}</div>
-    <p class="sub" style="margin-top:16px">${R.length} manches · blind test : 5 points sans choix, 3 avec 4 choix, 1 avec 2 choix · question bonus : ${BONUS} points</p>
-    <p style="margin-top:12px"><button class="reset" id="reset">Nouvelle partie (efface les réponses)</button></p></div>
+    <div class="setup"><div><p class="sub">Les équipes choisissent leur nom sur leur téléphone</p><div class="names">${T.map(n => `<div class="slot">${esc(n)}</div>`).join('')}</div>
+    <p class="sub" style="margin-top:16px">${R.length} manches · pendant l'extrait, chaque équipe choisit : cash 5 points (titre 3 + chanteur 2), carré 3 points, duo 1 point · question bonus : ${BONUS} points</p>
+    <p class="sub" id="mus" style="margin-top:12px"></p>
+    <p style="margin-top:12px"><button class="reset" id="reset">Nouvelle partie (efface réponses et noms)</button></p></div>
     <div style="text-align:center"><div class="qr" id="qr"></div><p class="sub" style="margin-top:8px">Une personne par équipe scanne</p><p class="url">${esc(PHONE)}</p></div></div>`;
   } else if (S.end) {
     st = "Fin de partie";
@@ -146,10 +171,8 @@ function render() {
     confetti(260);
   } else {
     const r = R[S.r], ph = PH[S.p]; st = `Manche ${S.r + 1} / ${R.length}`;
-    if (ph === "intro") h = `<p class="sub">Manche</p><p class="big pop">${S.r + 1}</p><p class="sub">Lance l'extrait, puis Suivant pour démarrer le chrono.</p>`;
-    if (ph === "cash") h = `<span class="pts">Cash : 5 points</span><div class="eq">${Array.from({ length: 14 }, (_, i) => `<i style="animation-delay:${(i * 137 % 900) / 1000}s"></i>`).join('')}</div><div class="timer" id="tm"></div><p class="mid">Quel est ce titre ?</p><p class="sub">Écrivez-le sur le téléphone maintenant, ou attendez les choix</p>`;
-    if (ph === "carre") h = `<span class="pts">Carré : 3 points</span><div class="timer" id="tm"></div>` + choices(r.c4, -1, false);
-    if (ph === "duo") h = `<span class="pts">Duo : 1 point</span>` + '<div class="grid">' + r.c4.map((c, i) => `<div class="ch c${i} ${r.c2.includes(c) ? '' : 'off'}"><b>${L[i]}</b><span>${esc(c)}</span></div>`).join('') + '</div>';
+    if (ph === "intro") h = `<p class="sub">Manche</p><p class="big pop">${S.r + 1}</p><p class="sub" id="mus"></p><p class="sub">Suivant pour lancer l'extrait et le chrono.</p>`;
+    if (ph === "listen") h = `<span class="pts">Cash 5 · Carré 3 · Duo 1</span><div class="eq">${Array.from({ length: 14 }, (_, i) => `<i style="animation-delay:${(i * 137 % 900) / 1000}s"></i>`).join('')}</div><div class="timer" id="tm"></div><p class="mid">Quel est ce titre ?</p><p class="sub">Choisissez votre mode de réponse sur le téléphone · <span id="mus"></span></p>`;
     if (ph === "reveal") h = `<p class="sub">C'était…</p><div class="ans pop"><p class="big gold">${esc(r.song)}</p><p class="mid">${esc(r.art)}</p></div><p class="sub">Les points sont comptés tout seuls. Clique pour corriger si besoin.</p>`;
     if (ph === "q" || ph === "qa") { const show = ph === "qa"; h = `<span class="pts">Question bonus : ${BONUS} points</span><p class="mid">${esc(r.q)}</p>` + choices(r.o, r.a, show) + (show ? `<p class="sub pop">${esc(r.x)}</p>` : "") }
     if (ph === "score") h = `<p class="mid">Classement après la manche ${S.r + 1}</p>` + board(ranking());
@@ -157,22 +180,28 @@ function render() {
   m.innerHTML = h;
   stepText = st; showStep();
   if (S.start) { qr($("qr"), 280); $("reset").addEventListener("click", reset) }
-  if (!S.start && !S.end) { const ph = PH[S.p]; if (ph === "cash") timer(CASH); if (ph === "carre") timer(CARRE); if (ph === "reveal") confetti(60) }
-  teams(); save(); sync();
+  if (!S.start && !S.end) {
+    const ph = PH[S.p];
+    if (ph === "intro") { au.pause(); if (M[S.r]?.s !== "wait") load(S.r) }
+    if (ph === "listen") { timer(LISTEN); play() }
+    if (ph === "reveal") confetti(60);
+    if (ph === "q" || ph === "score") au.pause();
+  } else au.pause();
+  music(); teams(); save(); sync();
 }
 
 function teams() {
   const el = $("teams");
   if (S.start) { el.innerHTML = ""; return }
-  const ph = S.end ? "" : PH[S.p], k = S.r, a = A[k] || {}, r = R[k];
-  el.innerHTML = S.teams.map((n, i) => {
+  const ph = S.end ? "" : PH[S.p], k = S.r, a = A[k] || {};
+  el.innerHTML = T.map((n, i) => {
     let st = "", bt = "", ok = false;
-    const b = a.bt?.[i], q = a.bq?.[i];
-    if (["cash", "carre", "duo"].includes(ph)) { if (b) { st = "a répondu (" + STAGE[b.s] + ")"; ok = true } else st = "réfléchit…" }
+    const b = a.bt?.[i], q = a.bq?.[i], pk = a.pick?.[i];
+    if (ph === "listen") { if (b) { st = "a répondu (" + STAGE[b.s] + ")"; ok = true } else st = pk ? "hésite en " + STAGE[pk] + "…" : "réfléchit…" }
     if (ph === "reveal") {
-      st = !b ? "Pas de réponse" : b.s === "cash" ? `Cash : « ${b.text} »` : `${STAGE[b.s]} : ${L[b.i]}`;
-      const v = btIdx(k, i);
-      bt = `<div class="bt">${["5", "3", "1", "0"].map((l, j) => `<button data-t="${i}" data-bt="${j}" class="${v === j ? 'on' : ''}" aria-label="${esc(n)} : ${l} points">${l}</button>`).join('')}</div>`;
+      st = !b ? "Pas de réponse" : b.s === "cash" ? `Cash : « ${b.title || "?"} » · « ${b.artist || "?"} »` : `${STAGE[b.s]} : ${L[b.i]}`;
+      const v = btPts(k, i);
+      bt = `<div class="bt">${PTS.map(p => `<button data-t="${i}" data-bt="${p}" class="${v === p ? 'on' : ''}" aria-label="${esc(n)} : ${p} points">${p}</button>`).join('')}</div>`;
     }
     if (ph === "q") { if (q) { st = "a répondu"; ok = true } else st = "réfléchit…" }
     if (ph === "qa") { st = q ? "a choisi " + L[q.i] : "Pas de réponse"; const v = bqOk(k, i); bt = `<div class="bt"><button data-t="${i}" data-bq="1" class="${v ? 'on' : ''}">Juste</button><button data-t="${i}" data-bq="0" class="${!v ? 'on' : ''}">Faux</button></div>` }
@@ -181,7 +210,7 @@ function teams() {
 }
 
 function next() {
-  if (S.start) { S.teams = S.teams.map((t, i) => ($("team" + i)?.value || "").trim() || `Équipe ${i + 1}`); S.start = false; S.r = 0; S.p = 0 }
+  if (S.start) { S.start = false; S.r = 0; S.p = 0 }
   else if (S.end) return;
   else if (S.p < PH.length - 1) S.p++;
   else if (S.r < R.length - 1) { S.r++; S.p = 0 }
@@ -197,18 +226,19 @@ function prev() {
   render();
 }
 async function reset() {
-  S = { start: true, end: false, r: 0, p: 0, teams: S.teams.map((t, i) => ($("team" + i)?.value || "").trim() || t), ov: {}, ovq: {} };
-  A = {};
-  if (online) await del("answers");
+  S = { start: true, end: false, r: 0, p: 0, ov: {}, ovq: {} };
+  A = {}; T = DEF.slice();
+  if (online) { await del("answers"); await put("teams", T) }
   render();
 }
 
 $("next").addEventListener("click", next);
 $("prev").addEventListener("click", prev);
 document.addEventListener("keydown", e => {
-  if (e.target.tagName === "INPUT") { if (e.key === "Enter") next(); return }
+  if (e.target.tagName === "INPUT") return;
   if (e.key === " " || e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); next() }
   if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); prev() }
+  if (e.key === "m" || e.key === "M") { if (au.src && !au.paused) au.pause(); else if (M[S.r]?.s === "ok") { if (!au.src || au.ended) play(); else au.play().catch(() => {}) } }
   if (e.key === "f" || e.key === "F") { const d = document.documentElement; (document.fullscreenElement ? document.exitFullscreen() : d.requestFullscreen?.())?.catch?.(() => {}) }
 });
 $("teams").addEventListener("click", e => {
@@ -226,11 +256,19 @@ const ro = new ResizeObserver(size); ro.observe(document.body);
 function confetti(n) { if (reduce) return; const cols = ["#ffc83d", "#ff4f9a", "#2f7cf6", "#1fae5b", "#ffffff"]; for (let i = 0; i < n; i++)parts.push({ x: Math.random() * cv.width, y: -20 - Math.random() * cv.height * .5, vx: (Math.random() - .5) * 3, vy: 2 + Math.random() * 4, s: 6 + Math.random() * 8, a: Math.random() * 6, va: (Math.random() - .5) * .3, c: cols[i % cols.length] }); if (!raf) raf = requestAnimationFrame(loop) }
 function loop() { cx.clearRect(0, 0, cv.width, cv.height); parts = parts.filter(p => p.y < cv.height + 30); for (const p of parts) { p.x += p.vx; p.y += p.vy; p.a += p.va; cx.save(); cx.translate(p.x, p.y); cx.rotate(p.a); cx.fillStyle = p.c; cx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); cx.restore() } raf = parts.length ? requestAnimationFrame(loop) : 0 }
 
-try { const s = JSON.parse(localStorage.getItem("quizNY2") || "null"); if (s && s.teams) S = Object.assign(S, s) } catch (e) {}
+try { const s = JSON.parse(localStorage.getItem("quizNY3") || "null"); if (s && s.ov) S = Object.assign(S, s) } catch (e) {}
 render();
+// Vérifie dès le départ quelles musiques Deezer trouve
+(async () => { for (let k = 0; k < R.length; k++) { if (!M[k]) await load(k) } })();
 watchOnline(v => { online = v; if (v) sync(); showStep() });
 watch("answers", v => { A = v || {}; teams() });
+watch("teams", v => {
+  if (!v) { seen = false; if (online) put("teams", DEF); return }
+  seen = true;
+  { T = DEF.map((d, i) => String(v[i] || d).slice(0, 30)); if (S.start) render(); else teams() }
+});
 }
 </script>
+
 </body>
 </html>

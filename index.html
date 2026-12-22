@@ -26,6 +26,11 @@ p{margin:0}
 .send{background:var(--gold);color:#1b1500;font-weight:700;font-size:22px;padding:14px;width:100%}
 .sent{background:var(--bg2);border:2px solid var(--gold);border-radius:18px;padding:20px}
 .link{background:none;color:var(--mute);text-decoration:underline;font-size:14px;min-height:44px}
+.opt small{display:block;font-size:14px;font-weight:400;opacity:.8}
+.mode{background:var(--bg2);border:2px solid var(--line);box-shadow:none}
+.mode b{background:var(--gold);color:#1b1500}
+.lab{display:block;text-align:left;color:var(--mute);font-size:15px;margin:12px 0 6px}
+form{text-align:left}
 footer{display:flex;justify-content:space-between;align-items:center;color:var(--mute);font-size:14px}
 </style>
 </head>
@@ -40,72 +45,81 @@ import { put, watch, watchOnline } from "./fb.js";
 {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const L = "ABCD", STAGE = { cash: "Cash", carre: "Carré", duo: "Duo" };
-let last = "", team = null, live = null, teams = [], scores = {}, ans = {}, unsub = [], online = false;
-try { const t = localStorage.getItem("quizTeam"); if (t !== null) team = +t } catch (e) {}
+const L = "ABCD", STAGE = { cash: "Cash", carre: "Carré", duo: "Duo" }, ORDER = ["cash", "carre", "duo"];
+let last = "", team = null, named = false, live = null, teams = [], scores = {}, ans = {};
+try { const t = localStorage.getItem("quizTeam"); if (t !== null) { team = +t; named = true } } catch (e) {}
 
-const myBt = () => live && ans[live.r]?.bt?.[team];
-const myBq = () => live && ans[live.r]?.bq?.[team];
+const cur = kind => live && ans[live.r]?.[kind]?.[team];
 function rank() { const s = teams.map((_, i) => scores?.[i] ?? 0), me = s[team] ?? 0; return 1 + s.filter(v => v > me).length }
-
-function choiceButtons(list, kind) {
-  return '<div class="opts">' + list.map(c => `<button class="opt c${c.i}" data-k="${kind}" data-i="${c.i}"><b>${L[c.i]}</b><span>${esc(c.t)}</span></button>`).join('') + '</div>';
-}
+const place = () => `<p class="big pop">${rank()}<sup style="font-size:.4em">${rank() === 1 ? "re" : "e"}</sup></p><h2>${scores?.[team] ?? 0} points</h2>`;
+const opts = (list, kind) => '<div class="opts">' + list.map(c => `<button class="opt c${c.i}" data-k="${kind}" data-i="${c.i}"><b>${L[c.i]}</b><span>${esc(c.t)}</span></button>`).join('') + '</div>';
 
 function render() {
   const m = $("main");
-  const key = JSON.stringify([team, teams, live?.ph, live?.r, myBt(), myBq(), ["qa", "score", "end"].includes(live?.ph) ? scores : 0]);
   $("change").hidden = team === null;
   $("me").textContent = team !== null && teams[team] ? teams[team] + " · " + (scores?.[team] ?? 0) + " pts" : "";
+  const key = JSON.stringify([team, named, team === null ? teams : 0, live?.ph, live?.r, cur("bt"), cur("bq"), cur("pick"), ["qa", "score", "end"].includes(live?.ph) ? scores : 0]);
   if (key === last) return;
   last = key;
-  if (team === null || !teams.length) {
-    m.innerHTML = teams.length
-      ? `<h2>Choisis ton équipe</h2><div class="opts">${teams.map((n, i) => `<button class="opt team" data-team="${i}">${esc(n)}</button>`).join('')}</div><p class="mute">Un seul téléphone par équipe.</p>`
-      : `<h2>En attente de l'animateur…</h2><p class="mute">La partie n'a pas encore été lancée sur la télé.</p>`;
+  if (!teams.length) { m.innerHTML = `<h2>En attente de l'animateur…</h2><p class="mute">La partie n'a pas encore été ouverte sur la télé.</p>`; return }
+  if (team === null) { m.innerHTML = `<h2>Choisis ton équipe</h2><div class="opts">${teams.map((n, i) => `<button class="opt team" data-team="${i}">${esc(n)}</button>`).join('')}</div><p class="mute">Un seul téléphone par équipe.</p>`; return }
+  if (!named) {
+    m.innerHTML = `<h2>Le nom de votre équipe</h2><form id="nf"><input id="nm" maxlength="24" autocomplete="off" aria-label="Nom de l'équipe" value="${esc(/^Équipe \d$/.test(teams[team] || "") ? "" : teams[team])}" placeholder="Les Rois du Karaoké"><p style="height:12px"></p><button class="send">C'est parti</button></form>`;
+    $("nf").addEventListener("submit", e => { e.preventDefault(); const n = $("nm").value.trim().slice(0, 24); if (!n) return; named = true; try { localStorage.setItem("quizTeam", team) } catch (x) {} teams[team] = n; put(`teams/${team}`, n); last = ""; render() });
+    $("nm").focus();
     return;
   }
   const ph = live?.ph;
   if (!live || ph === "setup") { m.innerHTML = `<h2>C'est noté !</h2><p class="mute">Vous êtes <b class="gold">${esc(teams[team])}</b>. Regardez la télé, ça va commencer.</p>`; return }
-  if (ph === "end") { m.innerHTML = `<p class="mute">Fin de partie</p><p class="big pop">${rank()}<sup style="font-size:.4em">${rank() === 1 ? "re" : "e"}</sup></p><h2>${scores?.[team] ?? 0} points</h2><p class="mute">Bonne année !</p>`; return }
+  if (ph === "end") { m.innerHTML = `<p class="mute">Fin de partie</p>` + place() + `<p class="mute">Bonne année !</p>`; return }
   const head = `<p class="mute">Manche ${live.r + 1} / ${live.n}</p>`;
-  const bt = myBt(), bq = myBq();
+  const bt = cur("bt"), bq = cur("bq"), pick = cur("pick");
   if (ph === "intro") { m.innerHTML = head + `<h2>Ouvrez grand les oreilles</h2><p class="mute">L'extrait va commencer.</p>`; return }
-  if (["cash", "carre", "duo"].includes(ph)) {
-    if (bt) { m.innerHTML = head + `<div class="sent pop"><p class="mute">Réponse envoyée en ${STAGE[bt.s]}</p><h2>${bt.s === "cash" ? "« " + esc(bt.text) + " »" : "Réponse " + L[bt.i]}</h2></div><p class="mute">Verdict quand la réponse sera dévoilée.</p>`; return }
-    if (ph === "cash") { m.innerHTML = head + `<span class="pts">Cash : 5 points</span><h2>Quel est ce titre ?</h2><form id="f"><input id="txt" autocomplete="off" placeholder="Le titre de la chanson" maxlength="80" aria-label="Titre de la chanson"><p style="height:12px"></p><button class="send">Valider en cash</button></form><p class="mute">Pas sûrs ? Attendez les 4 choix (3 points).</p>`; $("f").addEventListener("submit", e => { e.preventDefault(); const t = $("txt").value.trim(); if (t) send("bt", { s: "cash", text: t }) }); return }
-    m.innerHTML = head + `<span class="pts">${ph === "carre" ? "Carré : 3 points" : "Duo : 1 point"}</span>` + choiceButtons(live.choices || [], "bt");
+  if (ph === "listen") {
+    if (bt) { m.innerHTML = head + `<div class="sent pop"><p class="mute">Réponse envoyée en ${STAGE[bt.s]}</p><h2>${bt.s === "cash" ? esc([bt.title, bt.artist].filter(Boolean).join(" · ")) : "Réponse " + L[bt.i]}</h2></div><p class="mute">Verdict quand la réponse sera dévoilée.</p>`; return }
+    if (!pick) { m.innerHTML = head + `<h2>Quel mode ?</h2><div class="opts"><button class="opt mode" data-pick="cash"><b>5</b><span>Cash<small>Vous tapez le titre (3) et le chanteur (2)</small></span></button><button class="opt mode" data-pick="carre"><b>3</b><span>Carré<small>4 choix</small></span></button><button class="opt mode" data-pick="duo"><b>1</b><span>Duo<small>2 choix</small></span></button></div><p class="mute">Les choix ne s'affichent que sur votre téléphone. Vous pourrez descendre de niveau, pas remonter.</p>`; return }
+    const down = ORDER[ORDER.indexOf(pick) + 1];
+    const lower = down ? `<button class="link" data-pick="${down}">On sèche : passer en ${STAGE[down]} (${down === "carre" ? 3 : 1} pts)</button>` : "";
+    if (pick === "cash") {
+      m.innerHTML = head + `<span class="pts">Cash : jusqu'à 5 points</span><form id="f"><label class="lab" for="ti">Titre (3 points)</label><input id="ti" autocomplete="off" maxlength="80" placeholder="Le titre"><label class="lab" for="ar">Chanteur ou groupe (2 points)</label><input id="ar" autocomplete="off" maxlength="80" placeholder="L'artiste"><p style="height:12px"></p><button class="send">Valider</button></form>` + lower;
+      $("f").addEventListener("submit", e => { e.preventDefault(); const title = $("ti").value.trim(), artist = $("ar").value.trim(); if (title || artist) send("bt", { s: "cash", title, artist }) });
+      return;
+    }
+    m.innerHTML = head + `<span class="pts">${pick === "carre" ? "Carré : 3 points" : "Duo : 1 point"}</span>` + opts(pick === "carre" ? live.c4 || [] : live.c2 || [], "bt") + lower;
     return;
   }
   if (ph === "reveal") { m.innerHTML = head + `<h2>Regardez la télé !</h2><p class="mute">La réponse est dévoilée.</p>`; return }
   if (ph === "q") {
     if (bq) { m.innerHTML = head + `<div class="sent pop"><p class="mute">Question bonus</p><h2>Réponse ${L[bq.i]} envoyée</h2></div>`; return }
-    m.innerHTML = head + `<span class="pts">Question bonus</span><h2 style="font-size:22px">${esc(live.q)}</h2>` + choiceButtons(live.choices || [], "bq");
+    m.innerHTML = head + `<span class="pts">Question bonus</span><h2 style="font-size:22px">${esc(live.q)}</h2>` + opts(live.choices || [], "bq");
     return;
   }
-  m.innerHTML = head + `<p class="mute">Vous êtes</p><p class="big pop">${rank()}<sup style="font-size:.4em">${rank() === 1 ? "re" : "e"}</sup></p><h2>${scores?.[team] ?? 0} points</h2>`;
+  m.innerHTML = head + `<p class="mute">Vous êtes</p>` + place();
 }
 
-function send(kind, v) {
-  if (!live || team === null) return;
-  const stage = kind === "bt" ? live.ph : "q";
-  if (kind === "bt" && !v.s) v.s = stage;
-  v.at = Date.now();
+function write(kind, v) {
   ans[live.r] = ans[live.r] || {}; ans[live.r][kind] = ans[live.r][kind] || {}; ans[live.r][kind][team] = v;
   render();
   put(`answers/${live.r}/${kind}/${team}`, v);
 }
+function send(kind, v) { if (!live || team === null || cur(kind)) return; v.at = Date.now(); write(kind, v) }
 
 $("main").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
-  if (b.dataset.team != null) { team = +b.dataset.team; try { localStorage.setItem("quizTeam", team) } catch (x) {} render(); return }
-  if (b.dataset.k === "bt" && !myBt()) send("bt", { s: live.ph, i: +b.dataset.i });
-  if (b.dataset.k === "bq" && !myBq()) send("bq", { i: +b.dataset.i });
+  if (b.dataset.team != null) { team = +b.dataset.team; named = false; render(); return }
+  if (b.dataset.pick && live?.ph === "listen" && !cur("bt")) {
+    const p = cur("pick"); if (p && ORDER.indexOf(b.dataset.pick) <= ORDER.indexOf(p)) return;
+    write("pick", b.dataset.pick); return;
+  }
+  if (b.dataset.k === "bt" && cur("pick")) send("bt", { s: cur("pick"), i: +b.dataset.i });
+  if (b.dataset.k === "bq") send("bq", { i: +b.dataset.i });
 });
-$("change").addEventListener("click", () => { team = null; try { localStorage.removeItem("quizTeam") } catch (x) {} render() });
+$("change").addEventListener("click", () => { team = null; named = false; try { localStorage.removeItem("quizTeam") } catch (x) {} render() });
 
-watchOnline(v => { online = v; $("net").innerHTML = `<span class="dot ${v ? '' : 'off'}"></span>${v ? "Connecté" : "Hors ligne"}` });
-watch("teams", v => { teams = v || []; if (team !== null && team >= teams.length) team = null; render() });
+watchOnline(v => { $("net").innerHTML = `<span class="dot ${v ? '' : 'off'}"></span>${v ? "Connecté" : "Hors ligne"}` });
+watch("teams", v => { teams = v ? Object.keys(v).sort().map(k => v[k]) : []; if (team !== null && team >= teams.length) { team = null; named = false }
+  if (team !== null && /^Équipe \d$/.test(teams[team] || "")) named = false;
+  render() });
 watch("scores", v => { scores = v || {}; render() });
 watch("answers", v => { ans = v || {}; render() });
 watch("live", v => { live = v; render() });
@@ -118,5 +132,6 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 render();
 }
 </script>
+
 </body>
 </html>
