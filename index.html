@@ -38,7 +38,7 @@ footer{display:flex;justify-content:space-between;align-items:center;color:var(-
 <div id="app">
   <header><b>Quiz du nouvel an</b><small id="net"><span class="dot off"></span>Connexion…</small></header>
   <main id="main"><h2>Chargement…</h2></main>
-  <footer><span id="me"></span><button class="link" id="change" hidden>Changer d'équipe</button></footer>
+  <footer><span id="me"></span></footer>
 </div>
 <script type="module">
 import { put, watch, watchOnline } from "./fb.js";
@@ -56,7 +56,6 @@ const opts = (list, kind) => '<div class="opts">' + list.map(c => `<button class
 
 function render() {
   const m = $("main");
-  $("change").hidden = team === null;
   $("me").textContent = team !== null && teams[team] ? teams[team] + " · " + (scores?.[team] ?? 0) + " pts" : "";
   const key = JSON.stringify([team, named, team === null ? teams : 0, live?.ph, live?.r, cur("bt"), cur("bq"), cur("pick"), ["qa", "score", "end"].includes(live?.ph) ? scores : 0]);
   if (key === last) return;
@@ -114,11 +113,11 @@ $("main").addEventListener("click", e => {
   if (b.dataset.k === "bt" && cur("pick")) send("bt", { s: cur("pick"), i: +b.dataset.i });
   if (b.dataset.k === "bq") send("bq", { i: +b.dataset.i });
 });
-$("change").addEventListener("click", () => { team = null; named = false; try { localStorage.removeItem("quizTeam") } catch (x) {} render() });
 
 watchOnline(v => { $("net").innerHTML = `<span class="dot ${v ? '' : 'off'}"></span>${v ? "Connecté" : "Hors ligne"}` });
 watch("teams", v => { teams = v ? Object.keys(v).sort().map(k => v[k]) : []; if (team !== null && team >= teams.length) { team = null; named = false }
-  if (team !== null && /^Équipe \d$/.test(teams[team] || "")) named = false;
+  // Après « Nouvelle partie » sur la télé, chaque téléphone rechoisit son équipe
+  if (team !== null && named && /^Équipe \d$/.test(teams[team] || "")) { team = null; named = false; try { localStorage.removeItem("quizTeam") } catch (x) {} }
   render() });
 watch("scores", v => { scores = v || {}; render() });
 watch("answers", v => { ans = v || {}; render() });
