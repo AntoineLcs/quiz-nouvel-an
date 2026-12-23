@@ -84,7 +84,7 @@ import { put, del, watch, watchOnline } from "./fb.js";
 {
 // Questions brouillées pour ne pas être lisibles dans le code source
 const R = (() => { const k = "bonne-annee-2027", b = atob(window.QZ), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i) ^ k.charCodeAt(i % k.length); return JSON.parse(new TextDecoder().decode(u)); })();
-const PTS = [5, 3, 2, 1, 0], BONUS = 2, LISTEN = 30, CLIP = 20;
+const PTS = [6, 4, 2, 0], BONUS = 3, LISTEN = 30, CLIP = 20;
 const PH = ["intro", "listen", "reveal", "q", "qa", "score"];
 const STAGE = { cash: "Cash", carre: "Carré", duo: "Duo" };
 const DEF = ["Équipe 1", "Équipe 2", "Équipe 3", "Équipe 4"];
@@ -107,9 +107,9 @@ function near(text, ref) { const n = norm(text), t = norm(ref); if (!n) return f
 function auto(k, t) {
   const a = A[k]?.bt?.[t], r = R[k]; if (!a) return 0;
   const win = r.c4.indexOf(correct(r));
-  if (a.s === "cash") return (near(a.title, r.song) ? 3 : 0) + (near(a.artist, r.art) ? 2 : 0);
-  if (a.s === "carre") return a.i === win ? 3 : 0;
-  if (a.s === "duo") return a.i === win ? 1 : 0;
+  if (a.s === "cash") return (near(a.title, r.song) ? 4 : 0) + (near(a.artist, r.art) ? 2 : 0);
+  if (a.s === "carre") return a.i === win ? 4 : 0;
+  if (a.s === "duo") return a.i === win ? 2 : 0;
   return 0;
 }
 const btPts = (k, t) => S.ov[k]?.[t] ?? auto(k, t);
@@ -184,7 +184,7 @@ function render() {
     st = "Préparation";
     h = `<p class="big pop">Bonne année <span class="gold">2027</span> !</p>
     <div class="setup"><div><p class="sub">Les équipes choisissent leur nom sur leur téléphone</p><div class="names">${T.map(n => `<div class="slot">${esc(n)}</div>`).join('')}</div>
-    <p class="sub" style="margin-top:16px">${R.length} manches · pendant l'extrait, chaque équipe choisit : cash 5 points (titre 3 + chanteur 2), carré 3 points, duo 1 point · question bonus : ${BONUS} points</p>
+    <p class="sub" style="margin-top:16px">${R.length} manches · pendant l'extrait, chaque équipe choisit : cash 6 points (titre 4 + chanteur 2), carré 4 points, duo 2 points · question bonus : ${BONUS} points</p>
     <p class="sub" id="mus" style="margin-top:12px"></p>
     <p style="margin-top:12px"><button class="reset" id="reset">Nouvelle partie (efface réponses et noms)</button></p></div>
     <div style="text-align:center"><div class="qr" id="qr"></div><p class="sub" style="margin-top:8px">Une personne par équipe scanne</p><p class="url">${esc(PHONE)}</p></div></div>`;
@@ -196,7 +196,7 @@ function render() {
   } else {
     const r = R[S.r], ph = PH[S.p]; st = `Manche ${S.r + 1} / ${R.length}`;
     if (ph === "intro") h = `<p class="sub">Manche</p><p class="big pop">${S.r + 1}</p><p class="sub" id="mus"></p><p class="sub">Suivant pour lancer l'extrait et le chrono.</p>`;
-    if (ph === "listen") h = `<span class="pts">Cash 5 · Carré 3 · Duo 1</span><div class="eq">${Array.from({ length: 14 }, (_, i) => `<i style="animation-delay:${(i * 137 % 900) / 1000}s"></i>`).join('')}</div><div class="timer" id="tm"></div><p class="mid">Quel est ce titre ?</p><p class="sub">Choisissez votre mode de réponse sur le téléphone · <span id="mus"></span></p>`;
+    if (ph === "listen") h = `<span class="pts">Cash 6 · Carré 4 · Duo 2</span><div class="eq">${Array.from({ length: 14 }, (_, i) => `<i style="animation-delay:${(i * 137 % 900) / 1000}s"></i>`).join('')}</div><div class="timer" id="tm"></div><p class="mid">Quel est ce titre ?</p><p class="sub">Choisissez votre mode de réponse sur le téléphone · <span id="mus"></span></p>`;
     if (ph === "reveal") h = `<p class="sub">C'était…</p><div class="ans pop"><p class="big gold">${esc(r.song)}</p><p class="mid">${esc(r.art)}</p></div><p class="sub">Les points sont comptés tout seuls. Clique pour corriger si besoin.</p>`;
     if (ph === "q" || ph === "qa") { const show = ph === "qa"; h = `<span class="pts">Question bonus : ${BONUS} points</span><p class="mid">${esc(r.q)}</p>` + choices(r.o, r.a, show) + (show ? `<p class="sub pop">${esc(r.x)}</p>` : "") }
     if (ph === "score") h = `<p class="mid">Classement après la manche ${S.r + 1}</p>` + board(ranking());

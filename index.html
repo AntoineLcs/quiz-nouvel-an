@@ -76,15 +76,15 @@ function render() {
   if (ph === "intro") { m.innerHTML = head + `<h2>Ouvrez grand les oreilles</h2><p class="mute">L'extrait va commencer.</p>`; return }
   if (ph === "listen") {
     if (bt) { m.innerHTML = head + `<div class="sent pop"><p class="mute">Réponse envoyée en ${STAGE[bt.s]}</p><h2>${bt.s === "cash" ? esc([bt.title, bt.artist].filter(Boolean).join(" · ")) : "Réponse " + L[bt.i]}</h2></div><p class="mute">Verdict quand la réponse sera dévoilée.</p>`; return }
-    if (!pick) { m.innerHTML = head + `<h2>Quel mode ?</h2><div class="opts"><button class="opt mode" data-pick="cash"><b>5</b><span>Cash<small>Vous tapez le titre (3) et le chanteur (2)</small></span></button><button class="opt mode" data-pick="carre"><b>3</b><span>Carré<small>4 choix</small></span></button><button class="opt mode" data-pick="duo"><b>1</b><span>Duo<small>2 choix</small></span></button></div><p class="mute">Les choix ne s'affichent que sur votre téléphone. Vous pourrez descendre de niveau, pas remonter.</p>`; return }
+    if (!pick) { m.innerHTML = head + `<h2>Quel mode ?</h2><div class="opts"><button class="opt mode" data-pick="cash"><b>6</b><span>Cash<small>Vous tapez le titre (4) et le chanteur (2)</small></span></button><button class="opt mode" data-pick="carre"><b>4</b><span>Carré<small>4 choix</small></span></button><button class="opt mode" data-pick="duo"><b>2</b><span>Duo<small>2 choix</small></span></button></div><p class="mute">Les choix ne s'affichent que sur votre téléphone. Vous pourrez descendre de niveau, pas remonter.</p>`; return }
     const down = ORDER[ORDER.indexOf(pick) + 1];
-    const lower = down ? `<button class="link" data-pick="${down}">On sèche : passer en ${STAGE[down]} (${down === "carre" ? 3 : 1} pts)</button>` : "";
+    const lower = down ? `<button class="link" data-pick="${down}">On sèche : passer en ${STAGE[down]} (${down === "carre" ? 4 : 2} pts)</button>` : "";
     if (pick === "cash") {
-      m.innerHTML = head + `<span class="pts">Cash : jusqu'à 5 points</span><form id="f"><label class="lab" for="ti">Titre (3 points)</label><input id="ti" autocomplete="off" maxlength="80" placeholder="Le titre"><label class="lab" for="ar">Chanteur ou groupe (2 points)</label><input id="ar" autocomplete="off" maxlength="80" placeholder="L'artiste"><p style="height:12px"></p><button class="send">Valider</button></form>` + lower;
+      m.innerHTML = head + `<span class="pts">Cash : jusqu'à 6 points</span><form id="f"><label class="lab" for="ti">Titre (4 points)</label><input id="ti" autocomplete="off" maxlength="80" placeholder="Le titre"><label class="lab" for="ar">Chanteur ou groupe (2 points)</label><input id="ar" autocomplete="off" maxlength="80" placeholder="L'artiste"><p style="height:12px"></p><button class="send">Valider</button></form>` + lower;
       $("f").addEventListener("submit", e => { e.preventDefault(); const title = $("ti").value.trim(), artist = $("ar").value.trim(); if (title || artist) send("bt", { s: "cash", title, artist }) });
       return;
     }
-    m.innerHTML = head + `<span class="pts">${pick === "carre" ? "Carré : 3 points" : "Duo : 1 point"}</span>` + opts(pick === "carre" ? live.c4 || [] : live.c2 || [], "bt") + lower;
+    m.innerHTML = head + `<span class="pts">${pick === "carre" ? "Carré : 4 points" : "Duo : 2 points"}</span>` + opts(pick === "carre" ? live.c4 || [] : live.c2 || [], "bt") + lower;
     return;
   }
   if (ph === "reveal") { m.innerHTML = head + `<h2>Regardez la télé !</h2><p class="mute">La réponse est dévoilée.</p>`; return }
