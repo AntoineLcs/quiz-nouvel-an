@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Quiz du nouvel an · Réglage des musiques</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+body{padding:clamp(12px,3vw,32px)}
+.wrap{max-width:1200px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,420px);gap:24px;align-items:start}
+h1{margin:0 0 4px;color:var(--gold);font-size:clamp(24px,3vw,36px)}
+.lead{color:var(--mute);margin:0 0 20px}
+.side{position:sticky;top:16px;display:flex;flex-direction:column;gap:12px}
+.screen{aspect-ratio:16/9;background:#000;border-radius:16px;overflow:hidden;border:3px solid var(--line)}
+.screen iframe{width:100%;height:100%;border:0;display:block}
+.now{color:var(--mute);font-size:15px;min-height:1.4em}
+.list{display:flex;flex-direction:column;gap:10px}
+.song{background:var(--bg2);border:2px solid var(--line);border-radius:16px;padding:12px 14px;display:grid;grid-template-columns:2.2em minmax(0,1fr);gap:4px 12px}
+.song.on{border-color:var(--gold)}
+.num{grid-row:span 3;font-size:24px;font-weight:700;color:var(--gold)}
+.ti{font-weight:600;font-size:18px}
+.ti small{color:var(--mute);font-weight:400}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row button{background:var(--line);padding:0 12px;font-weight:600}
+.row button.play{background:var(--gold);color:#1b1500}
+.t{font-variant-numeric:tabular-nums;font-weight:600;min-width:7.5em}
+.row input{width:auto;flex:1;min-width:160px;font-size:16px;padding:8px 12px;min-height:44px}
+.tag{font-size:13px;color:var(--mute)}
+.tag.mod{color:var(--gold)}
+.save{font-size:13px;color:var(--g);min-height:1.2em}
+@media(max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)}.side{position:static;order:-1}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <main>
+    <h1>Réglage des musiques</h1>
+    <p class="lead">Écoute chaque extrait et décale son début pour que le titre ne soit pas chanté. Tu peux aussi coller le lien d'une autre vidéo YouTube. Tout est enregistré tout seul et repris par l'écran télé. Cette page montre les réponses : ne la donne pas aux joueurs.</p>
+    <div class="list" id="list">Chargement…</div>
+  </main>
+  <aside class="side">
+    <div class="screen"><div id="yt"></div></div>
+    <p class="now" id="now">Clique sur « Écouter » pour lancer un extrait de 20 secondes.</p>
+    <p class="now"><span class="dot off" id="dot"></span><span id="net">Connexion…</span></p>
+  </aside>
+</div>
+<script src="data.js"></script>
+<script src="https://www.youtube.com/iframe_api" async></script>
+<script type="module">
+import { put, del, watch, watchOnline } from "./fb.js";
+{
+const R = (() => { const k = "bonne-annee-2027", b = atob(window.QZ), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i) ^ k.charCodeAt(i % k.length); return JSON.parse(new TextDecoder().decode(u)); })();
+const CLIP = 20;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const mmss = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+let cfg = { start: {}, yt: {} }, ytp = null, ok = false, cur = -1, stopT = null;
+const st = k => +(cfg.start?.[k] ?? R[k].st ?? 0);
+const vid = k => cfg.yt?.[k] || R[k].yt;
+// Accepte un lien YouTube complet ou juste l'identifiant de la vidéo
+function parseId(s) { s = String(s || "").trim(); const m = s.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11})/); if (m) return m[1]; return /^[\w-]{11}$/.test(s) ? s : null }
+
+function draw() {
+  $("list").innerHTML = R.map((r, k) => {
+    const mod = cfg.start?.[k] != null || cfg.yt?.[k];
+    return `<div class="song ${cur === k ? 'on' : ''}" id="s${k}"><span class="num">${k + 1}</span>
+      <span class="ti">${esc(r.song)} <small>· ${esc(r.art)}</small> <span class="tag ${mod ? 'mod' : ''}">${mod ? "modifié" : "réglage d'origine"}</span></span>
+      <div class="row"><button class="play" data-a="play" data-k="${k}">${cur === k ? "Arrêter" : "Écouter"}</button><span class="t">${mmss(st(k))} → ${mmss(st(k) + CLIP)}</span>
+        <button data-a="n" data-d="-5" data-k="${k}">−5 s</button><button data-a="n" data-d="-1" data-k="${k}">−1 s</button><button data-a="n" data-d="1" data-k="${k}">+1 s</button><button data-a="n" data-d="5" data-k="${k}">+5 s</button>${mod ? `<button data-a="reset" data-k="${k}">Remettre d'origine</button>` : ""}</div>
+      <div class="row"><input id="v${k}" value="https://youtu.be/${esc(vid(k))}" aria-label="Vidéo YouTube pour ${esc(r.song)}"><button data-a="vid" data-k="${k}">Changer la vidéo</button><span class="save" id="m${k}"></span></div>
+    </div>`;
+  }).join("");
+}
+function stop() { clearTimeout(stopT); try { ytp?.pauseVideo() } catch (e) {} const was = cur; cur = -1; if (was >= 0) draw(); $("now").textContent = "Arrêté." }
+function play(k) {
+  if (!ok) { $("now").textContent = "Le lecteur YouTube charge encore, réessaie dans une seconde."; return }
+  clearTimeout(stopT); cur = k; draw();
+  ytp.loadVideoById({ videoId: vid(k), startSeconds: st(k), endSeconds: st(k) + CLIP });
+  $("now").textContent = `Manche ${k + 1} : ${R[k].song}, de ${mmss(st(k))} à ${mmss(st(k) + CLIP)}`;
+  stopT = setTimeout(() => { if (cur === k) { cur = -1; draw(); $("now").textContent = "Extrait terminé." } }, (CLIP + 2) * 1000);
+}
+const saved = k => { const e = $("m" + k); if (e) e.textContent = "Enregistré" };
+
+$("list").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return; const k = +b.dataset.k, a = b.dataset.a;
+  if (a === "play") { cur === k ? stop() : play(k); return }
+  if (a === "n") { const v = Math.max(0, st(k) + +b.dataset.d); cfg.start[k] = v; put("cfg/start/" + k, v); draw(); saved(k); play(k); return }
+  if (a === "reset") { delete cfg.start[k]; delete cfg.yt[k]; del("cfg/start/" + k); del("cfg/yt/" + k); draw(); saved(k); return }
+  if (a === "vid") { const id = parseId($("v" + k).value); const m = $("m" + k); if (!id) { m.style.color = "var(--r)"; m.textContent = "Lien YouTube non reconnu"; return } cfg.yt[k] = id; cfg.start[k] = 0; put("cfg/yt/" + k, id); put("cfg/start/" + k, 0); draw(); saved(k); play(k) }
+});
+
+window.onYouTubeIframeAPIReady = () => {
+  ytp = new YT.Player("yt", { width: 640, height: 360, playerVars: { rel: 0, modestbranding: 1, playsinline: 1 },
+    events: { onReady: () => { ok = true }, onError: () => { if (cur >= 0) $("now").textContent = `La vidéo de la manche ${cur + 1} est bloquée ou introuvable : colle un autre lien. La télé utilisera Deezer sinon.` } } });
+};
+if (window.YT?.loaded) window.onYouTubeIframeAPIReady();
+
+watchOnline(v => { $("dot").classList.toggle("off", !v); $("net").textContent = v ? "Connecté : les réglages sont enregistrés" : "Hors ligne : les réglages ne sont pas enregistrés" });
+watch("cfg", v => { cfg = { start: { ...(v?.start || {}) }, yt: { ...(v?.yt || {}) } }; draw() });
+draw();
+}
+</script>
+</body>
+</html>
