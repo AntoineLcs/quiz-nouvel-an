@@ -98,6 +98,7 @@ main{flex:1;display:flex;flex-direction:column;justify-content:center;align-item
 <script type="module">
 import { put, del, watch, watchOnline } from "./fb.js";
 import { pick, seg } from "./dz.js";
+import { add as addFiles, all as allFiles, fseg } from "./local.js";
 {
 // Questions brouillées pour ne pas être lisibles dans le code source
 const R = (() => { const k = "bonne-annee-2027", b = atob(window.QZ), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i) ^ k.charCodeAt(i % k.length); return JSON.parse(new TextDecoder().decode(u)); })();
@@ -152,23 +153,26 @@ setVol(vol);
 au.addEventListener("timeupdate", () => { const t = au.currentTime; if (t >= segEnd) { au.pause(); au.volume = vol / 100 } else au.volume = vol / 100 * Math.min(1, (segEnd - t) / 1.5) });
 $("vol").addEventListener("input", e => setVol(+e.target.value));
 $("vol").addEventListener("change", e => e.target.blur());
-const M = {}, cfg = { dz: {}, off: {}, len: {} };
-async function load(k) { M[k] = { s: "wait" }; music(); const t = await pick(R[k], cfg.dz?.[k]); M[k] = t ? { s: "ok", u: t.preview } : { s: "ko" }; music() }
+const M = {}, cfg = { dz: {}, off: {}, len: {}, start: {} }; let F = {};
+const refreshFiles = async () => { for (const u of Object.values(F)) URL.revokeObjectURL(u.url); const a = await allFiles(); F = {}; for (const k in a) F[k] = { name: a[k].name, url: URL.createObjectURL(a[k].blob) }; music() };
+refreshFiles();
+async function load(k) { if (F[k]) { music(); return } M[k] = { s: "wait" }; music(); const t = await pick(R[k], cfg.dz?.[k]); M[k] = t ? { s: "ok", u: t.preview } : { s: "ko" }; music() }
 function music() {
   const el = $("mus"); if (!el) return;
-  if (S.start) { el.textContent = "Musiques : extraits Deezer, sans pub"; return }
-  const k = S.r, m = M[k], [o, l] = seg(cfg, k);
+  const nf = Object.keys(F).length;
+  if (S.start) { el.innerHTML = (nf ? `Musiques : ${nf} fichiers à toi sur ce PC${nf < R.length ? `, Deezer pour les ${R.length - nf} autres` : ""}` : "Musiques : extraits Deezer, sans pub") + ` · <label class="reset" style="cursor:pointer">Choisir mes fichiers audio<input type="file" id="files" accept="audio/*" multiple hidden></label>`; return }
+  const k = S.r, m = F[k] ? { s: "ok" } : M[k], [o, l] = F[k] ? fseg(cfg, R, k) : seg(cfg, k);
   el.textContent = !m || m.s === "wait" ? "Recherche de l'extrait…" : m.s === "ko" ? "Extrait introuvable : lance la chanson toi-même" : PH[S.p] === "intro" ? `Extrait prêt : ${l} secondes de musique` : "";
 }
 function play() {
-  const m = M[S.r]; if (m?.s !== "ok") return;
-  const [o, l] = seg(cfg, S.r); segEnd = o + l;
+  const f = F[S.r], m = f ? { u: f.url } : M[S.r]; if (!f && m?.s !== "ok") return;
+  const [o, l] = f ? fseg(cfg, R, S.r) : seg(cfg, S.r); segEnd = o + l;
   au.src = m.u + "#t=" + o;
   au.addEventListener("loadedmetadata", () => { if (Math.abs(au.currentTime - o) > .5) au.currentTime = o }, { once: true });
   au.play().catch(() => { const el = $("mus"); if (el) el.textContent = "Le navigateur a bloqué le son : appuie sur M pour lancer l'extrait" });
 }
 function stopAll() { au.pause() }
-function clip(k) { stopAll(); if (M[k]?.s === "ok") play(); else load(k).then(() => { if (k === S.r && PH[S.p] === "listen") play() }) }
+function clip(k) { stopAll(); if (F[k] || M[k]?.s === "ok") play(); else load(k).then(() => { if (k === S.r && PH[S.p] === "listen") play() }) }
 
 function timer(sec) { clearInterval(tick); let left = sec; const show = () => { const e = $("tm"); if (e) e.textContent = left > 0 ? left : "Stop !" }; show(); tick = setInterval(() => { left--; show(); if (left <= 0) clearInterval(tick) }, 1000) }
 function qr(el, size) { if (!el || !window.QRCode) return; el.innerHTML = ""; new QRCode(el, { text: PHONE, width: size, height: size, colorDark: "#0b1033", colorLight: "#ffffff" }) }
@@ -198,6 +202,8 @@ function sync() {
   const sc = {}; T.forEach((_, i) => sc[i] = total(i)); put("scores", sc);
 }
 
+document.addEventListener("change", async e => { if (e.target.id !== "files") return; const r = await addFiles([...e.target.files], R); const ko = r.filter(x => x.k < 0).map(x => x.name); await refreshFiles(); if (ko.length) alertBox("Pas reconnus (mets le titre du morceau dans le nom du fichier) : " + ko.join(", ")) });
+function alertBox(s) { const el = $("mus"); if (el) el.insertAdjacentHTML("beforeend", `<br><span style="color:var(--r)">${esc(s)}</span>`) }
 function render() {
   clearInterval(tick);
   const m = $("main"); let h = "", st = "";
@@ -314,7 +320,7 @@ function loop() { cx.clearRect(0, 0, cv.width, cv.height); parts = parts.filter(
 
 try { const s = JSON.parse(localStorage.getItem("quizNY3") || "null"); if (s && s.ov) S = Object.assign(S, s) } catch (e) {}
 render();
-watch("cfg", v => { cfg.dz = v?.dz || {}; cfg.off = v?.off || {}; cfg.len = v?.len || {}; if (!S.start && PH[S.p] === "intro") load(S.r) });
+watch("cfg", v => { cfg.dz = v?.dz || {}; cfg.off = v?.off || {}; cfg.len = v?.len || {}; cfg.start = v?.start || {}; if (!S.start && PH[S.p] === "intro") load(S.r) });
 watchOnline(v => { online = v; if (v) sync(); showStep() });
 watch("answers", v => { A = v || {}; teams() });
 watch("teams", v => {

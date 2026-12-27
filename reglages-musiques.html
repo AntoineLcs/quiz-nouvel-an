@@ -45,6 +45,8 @@ h1{margin:0 0 4px;color:var(--gold);font-size:clamp(24px,3vw,36px)}
 <div class="wrap">
   <h1>Réglage des musiques</h1>
   <p class="lead">Deezer donne un extrait de 30 secondes par morceau. Choisis le passage à jouer dans ces 30 secondes pour que le titre ne soit pas chanté. Si c'est impossible, prends une autre version du morceau : une version instrumentale ou karaoké n'a pas de paroles. Tout est enregistré tout seul et repris par la télé. Cette page montre les réponses : ne la donne pas aux joueurs.</p>
+  <p class="lead">Tu peux aussi utiliser tes propres fichiers audio (morceau entier) : tu retrouves alors tes anciens réglages et tu choisis n'importe quel passage. Les fichiers restent dans le navigateur de ce PC et ne sont jamais mis en ligne, donc fais-le sur le PC de la télé, dans le même navigateur. Mets le titre du morceau dans le nom du fichier.</p>
+  <p><label class="go" style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:var(--gold);color:#1b1500;font-weight:600;cursor:pointer">Choisir mes fichiers audio<input type="file" id="files" accept="audio/*" multiple hidden></label> <span id="fmsg" class="tag"></span></p>
   <div class="bar"><span><span class="dot off" id="dot"></span><span id="net">Connexion…</span></span><span id="now"></span></div>
   <div class="list" id="list">Chargement des extraits Deezer…</div>
 </div>
@@ -52,23 +54,25 @@ h1{margin:0 0 4px;color:var(--gold);font-size:clamp(24px,3vw,36px)}
 <script type="module">
 import { put, del, watch, watchOnline } from "./fb.js";
 import { pick, search, seg, mmss } from "./dz.js";
+import { add as addFiles, all as allFiles, remove as rmFile, fseg } from "./local.js";
 {
 const R = (() => { const k = "bonne-annee-2027", b = atob(window.QZ), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i) ^ k.charCodeAt(i % k.length); return JSON.parse(new TextDecoder().decode(u)); })();
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const au = new Audio();
-let cfg = { dz: {}, off: {}, len: {} }, T = {}, cur = -1, curUrl = "", end = 30, open = -1, found = {};
+let cfg = { dz: {}, off: {}, len: {}, start: {} }, F = {}, D = {}, T = {}, cur = -1, curUrl = "", end = 30, open = -1, found = {};
 
+const SG = k => F[k] ? fseg(cfg, R, k, D[k] || 600) : seg(cfg, k), TOT = k => F[k] ? (D[k] || 300) : 30;
 function line(k) {
-  const r = R[k], t = T[k], [o, l] = seg(cfg, k), mod = cfg.dz?.[k] || cfg.off?.[k] != null || cfg.len?.[k] != null;
+  const r = R[k], t = T[k], [o, l] = SG(k), tot = TOT(k), mod = F[k] ? cfg.start?.[k] != null || cfg.len?.[k] != null : cfg.dz?.[k] || cfg.off?.[k] != null || cfg.len?.[k] != null;
   const ver = t === undefined ? "recherche…" : t ? `${esc(t.title)} · ${esc(t.artist)}${t.album ? " · " + esc(t.album) : ""}` : `<span class="err">introuvable sur Deezer : choisis une version ci-dessous</span>`;
   const f = open === k ? `<div class="find"><form data-k="${k}"><input id="q${k}" value="${esc(found[k]?.q ?? r.song + " " + r.art)}" aria-label="Rechercher une version de ${esc(r.song)}"><button>Chercher</button><button type="button" data-a="instru" data-k="${k}">Version instrumentale</button></form><div class="res" id="r${k}">${(found[k]?.list || []).map((x, i) => `<div><span>${esc(x.title)} <small>· ${esc(x.artist)} · ${esc(x.album)}</small></span><button data-a="try" data-k="${k}" data-i="${i}">${curUrl === x.preview && !au.paused ? "Arrêter" : "Écouter"}</button><button data-a="use" data-k="${k}" data-i="${i}">Choisir</button></div>`).join("") || (found[k]?.err ? `<small class="err">${esc(found[k].err)}</small>` : "")}</div></div>` : "";
   return `<div class="song ${cur === k ? 'on' : ''}" id="s${k}"><span class="num">${k + 1}</span>
-    <span class="ti">${esc(r.song)} <small>· ${esc(r.art)}</small> <span class="tag ${mod ? 'mod' : ''}">${mod ? "modifié" : "réglage d'origine"}</span><br><span class="ver">Version Deezer : ${ver}</span></span>
-    <div class="row"><button class="play" data-a="play" data-k="${k}" ${t ? "" : "disabled"}>${cur === k ? "Arrêter" : "Écouter"}</button><span class="t">${mmss(o)} → ${mmss(o + l)}</span><span class="track"><i style="left:${o / 30 * 100}%;width:${l / 30 * 100}%"></i><b id="h${k}"></b></span></div>
+    <span class="ti">${esc(r.song)} <small>· ${esc(r.art)}</small> <span class="tag ${mod ? 'mod' : ''}">${mod ? "modifié" : "réglage d'origine"}</span><br><span class="ver">${F[k] ? `Ton fichier : ${esc(F[k].name)}${D[k] ? " (" + mmss(D[k]) + ")" : ""}` : "Version Deezer : " + ver}</span></span>
+    <div class="row"><button class="play" data-a="play" data-k="${k}" ${t || F[k] ? "" : "disabled"}>${cur === k ? "Arrêter" : "Écouter"}</button><span class="t">${mmss(o)} → ${mmss(o + l)}</span><span class="track"><i style="left:${o / tot * 100}%;width:${l / tot * 100}%"></i><b id="h${k}"></b></span></div>
     <div class="row"><span class="lab">Début</span><button data-a="o" data-d="-5" data-k="${k}">−5 s</button><button data-a="o" data-d="-1" data-k="${k}">−1 s</button><button data-a="o" data-d="1" data-k="${k}">+1 s</button><button data-a="o" data-d="5" data-k="${k}">+5 s</button>
       <span class="lab" style="margin-left:12px">Durée</span><button data-a="l" data-d="-5" data-k="${k}">−5 s</button><span class="t" style="min-width:3em;text-align:center">${l} s</span><button data-a="l" data-d="5" data-k="${k}">+5 s</button></div>
-    <div class="row"><button data-a="open" data-k="${k}">${open === k ? "Fermer" : "Choisir une autre version"}</button>${mod ? `<button data-a="reset" data-k="${k}">Remettre d'origine</button>` : ""}</div>${f}
+    <div class="row">${F[k] ? `<button data-a="rmf" data-k="${k}">Retirer mon fichier (revenir à Deezer)</button>` : `<button data-a="open" data-k="${k}">${open === k ? "Fermer" : "Choisir une autre version"}</button>`}${mod ? `<button data-a="reset" data-k="${k}">Remettre d'origine</button>` : ""}</div>${f}
   </div>`;
 }
 const draw = () => { $("list").innerHTML = R.map((_, k) => line(k)).join("") };
@@ -76,15 +80,15 @@ const redraw = k => { const el = $("s" + k); if (el) el.outerHTML = line(k) };
 
 function stop() { au.pause(); const was = cur; cur = -1; curUrl = ""; if (was >= 0) redraw(was); if (open >= 0) redraw(open) }
 function playSeg(k) {
-  const t = T[k]; if (!t) return; stop();
-  const [o, l] = seg(cfg, k); end = o + l; cur = k; curUrl = t.preview;
-  au.src = t.preview + "#t=" + o; au.addEventListener("loadedmetadata", () => { if (Math.abs(au.currentTime - o) > .5) au.currentTime = o }, { once: true });
+  const t = T[k], u = F[k]?.url || t?.preview; if (!u) return; stop();
+  const [o, l] = SG(k); end = o + l; cur = k; curUrl = u;
+  au.src = u + "#t=" + o; au.addEventListener("loadedmetadata", () => { if (Math.abs(au.currentTime - o) > .5) au.currentTime = o }, { once: true });
   au.play().catch(() => { $("now").textContent = "Le navigateur a bloqué le son, réessaie." });
   $("now").textContent = `Manche ${k + 1} : ${R[k].song}, de ${mmss(o)} à ${mmss(o + l)}`; redraw(k);
 }
 function tryUrl(k, x) { if (curUrl === x.preview && !au.paused) { stop(); return } stop(); end = 30; curUrl = x.preview; au.src = x.preview; au.play().catch(() => {}); $("now").textContent = "Écoute de la version : " + x.title; redraw(k) }
 au.addEventListener("timeupdate", () => {
-  if (cur >= 0) { const h = $("h" + cur); if (h) { h.style.display = "block"; h.style.left = (au.currentTime / 30 * 100) + "%" } }
+  if (cur >= 0) { const h = $("h" + cur); if (h) { h.style.display = "block"; h.style.left = (au.currentTime / TOT(cur) * 100) + "%" } }
   if (au.currentTime >= end) { const k = cur; stop(); if (k >= 0) $("now").textContent = "Extrait terminé." }
 });
 au.addEventListener("ended", () => stop());
@@ -100,21 +104,31 @@ const setOff = (k, v) => { const [, l] = seg(cfg, k); v = Math.max(0, Math.min(2
 $("list").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b || !b.dataset.a) return; const k = +b.dataset.k, a = b.dataset.a;
   if (a === "play") { cur === k ? stop() : playSeg(k); return }
+  if (a === "o" && F[k]) { const [o] = SG(k); const v = Math.max(0, Math.min(TOT(k) - 5, o + +b.dataset.d)); cfg.start[k] = v; put("cfg/start/" + k, v); playSeg(k); return }
   if (a === "o") { const [o] = seg(cfg, k); setOff(k, o + +b.dataset.d); playSeg(k); return }
-  if (a === "l") { const [o, l] = seg(cfg, k); const v = Math.max(5, Math.min(30 - o, l + +b.dataset.d)); cfg.len[k] = v; put("cfg/len/" + k, v); redraw(k); return }
+  if (a === "rmf") { stop(); rmFile(k).then(loadFiles); return }
+  if (a === "l") { const [o, l] = SG(k); const v = Math.max(5, Math.min(F[k] ? 30 : 30 - o, l + +b.dataset.d)); cfg.len[k] = v; put("cfg/len/" + k, v); redraw(k); return }
   if (a === "open") { open = open === k ? -1 : k; draw(); if (open === k && !found[k]) find(k, R[k].song + " " + R[k].art); return }
   if (a === "instru") { const q = R[k].song + " instrumental"; find(k, q); return }
   if (a === "try") { tryUrl(k, found[k].list[+b.dataset.i]); return }
   if (a === "use") { const x = found[k].list[+b.dataset.i]; stop(); cfg.dz[k] = x.id; T[k] = x; cfg.off[k] = 0; put("cfg/dz/" + k, x.id); put("cfg/off/" + k, 0); open = -1; draw(); playSeg(k); return }
+  if (a === "reset" && F[k]) { stop(); delete cfg.start[k]; delete cfg.len[k]; del("cfg/start/" + k); del("cfg/len/" + k); redraw(k); return }
   if (a === "reset") { stop(); delete cfg.dz[k]; delete cfg.off[k]; delete cfg.len[k]; for (const p of ["dz", "off", "len"]) del(`cfg/${p}/${k}`); T[k] = undefined; redraw(k); lookup(k) }
 });
 $("list").addEventListener("submit", e => { e.preventDefault(); const k = +e.target.dataset.k, q = $("q" + k).value.trim(); if (q) find(k, q) });
 
 watchOnline(v => { $("dot").classList.toggle("off", !v); $("net").textContent = v ? "Connecté : les réglages sont enregistrés" : "Hors ligne : les réglages ne sont pas enregistrés" });
+async function loadFiles() {
+  for (const f of Object.values(F)) URL.revokeObjectURL(f.url);
+  const a = await allFiles(); F = {}; for (const k in a) { F[k] = { name: a[k].name, url: URL.createObjectURL(a[k].blob) }; const x = new Audio(); x.preload = "metadata"; x.src = F[k].url; x.addEventListener("loadedmetadata", () => { D[k] = x.duration; if (cur !== +k) redraw(+k) }, { once: true }) }
+  $("fmsg").textContent = Object.keys(F).length ? `${Object.keys(F).length} fichiers enregistrés sur ce PC` : ""; if (!first) draw();
+}
+$("files").addEventListener("change", async e => { const r = await addFiles([...e.target.files], R); e.target.value = ""; await loadFiles(); const ko = r.filter(x => x.k < 0).map(x => x.name); if (ko.length) $("fmsg").textContent += " · pas reconnus (mets le titre dans le nom) : " + ko.join(", ") });
 let first = true;
+loadFiles();
 watch("cfg", v => {
   const old = cfg.dz;
-  cfg = { dz: { ...(v?.dz || {}) }, off: { ...(v?.off || {}) }, len: { ...(v?.len || {}) } };
+  cfg = { dz: { ...(v?.dz || {}) }, off: { ...(v?.off || {}) }, len: { ...(v?.len || {}) }, start: { ...(v?.start || {}) } };
   if (first) { first = false; draw(); R.forEach((_, k) => lookup(k)); return }
   for (let k = 0; k < R.length; k++) if ((cfg.dz[k] || null) !== (old[k] || null)) lookup(k);
   if (cur < 0 && open < 0) draw();
