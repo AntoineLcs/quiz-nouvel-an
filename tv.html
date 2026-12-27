@@ -65,20 +65,41 @@ main{flex:1;display:flex;flex-direction:column;justify-content:center;align-item
 .ans{background:var(--bg2);border:3px solid var(--gold);border-radius:22px;padding:clamp(16px,3vh,32px) clamp(20px,3vw,48px)}
 .mini{position:fixed;right:clamp(12px,2.5vw,32px);top:clamp(56px,8vh,90px);display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;color:var(--mute)}
 .mini .qr{padding:8px;border-radius:12px}.mini .qr img,.mini .qr canvas{width:110px!important}
+.adj{display:inline-flex;gap:8px;margin-left:10px;vertical-align:middle}
+.adj button{background:var(--bg2);border:2px solid var(--line);padding:0 14px;font-size:16px}
+.ytbox{position:fixed;left:0;bottom:0;width:320px;height:180px;opacity:0;pointer-events:none;z-index:-1}
+.ytbox.show{left:50%;top:46%;bottom:auto;transform:translate(-50%,-50%);width:min(64vw,1000px);height:auto;aspect-ratio:16/9;opacity:1;z-index:5;border-radius:18px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.6);border:4px solid var(--gold)}
+.ytbox iframe{width:100%;height:100%;border:0;display:block}
+.faces{display:flex;gap:clamp(16px,4vw,60px);justify-content:center}
+.faces figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:8px}
+.faces img{width:clamp(110px,14vw,200px);aspect-ratio:1;object-fit:cover;object-position:top;border-radius:50%;border:4px solid var(--gold)}
+.faces figcaption{font-size:clamp(16px,1.6vw,22px);font-weight:600}
+.podium{display:flex;align-items:flex-end;justify-content:center;gap:clamp(10px,2vw,28px);width:min(1000px,100%)}
+.pod{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;max-width:300px}
+.pn{font-size:clamp(18px,2.2vw,32px);font-weight:700;text-align:center;overflow:hidden;text-overflow:ellipsis;max-width:100%;white-space:nowrap}
+.ps{color:var(--gold);font-weight:600;font-size:clamp(16px,1.8vw,24px)}
+.block{width:100%;display:grid;place-items:center;border-radius:16px 16px 0 0;font-size:clamp(36px,5vw,72px);font-weight:700;color:#1b1500;animation:rise 1s cubic-bezier(.2,1.2,.4,1) both}
+.p1 .block{height:clamp(140px,26vh,260px);background:linear-gradient(var(--gold),#e0a100)}
+.p2 .block{height:clamp(100px,18vh,180px);background:linear-gradient(#e6e9f5,#aab0c8);animation-delay:.3s}
+.p3 .block{height:clamp(70px,12vh,120px);background:linear-gradient(#f0a46b,#c76f35);animation-delay:.6s}
+@keyframes rise{from{transform:scaleY(0);transform-origin:bottom}to{transform:scaleY(1);transform-origin:bottom}}
+.big-btn{background:var(--gold);color:#1b1500;font-weight:700;padding:0 28px;font-size:20px;border-radius:14px}
 #fx{position:fixed;inset:0;pointer-events:none;z-index:0}
 @media(max-width:800px){.teams{grid-template-columns:repeat(2,minmax(0,1fr))}.grid,.setup,.names{grid-template-columns:minmax(0,1fr)}body{overflow:auto}.mini{display:none}}
 </style>
 </head>
 <body>
 <canvas id="fx"></canvas>
+<div class="ytbox" id="ytbox"><div id="yt"></div></div>
 <div id="app">
   <header><h1>Quiz du nouvel an</h1><span id="step"><span class="dot off"></span>Connexion…</span></header>
   <main id="main"><p class="big">Chargement…</p></main>
   <section class="teams" id="teams"></section>
-  <div class="nav"><button id="prev">← Retour</button><div class="vol"><button id="mute" aria-label="Couper ou remettre le son"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path id="w1" d="M16 9.5a3.5 3.5 0 0 1 0 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path id="w2" d="M18.5 7a7 7 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path id="wx" d="M16 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><input type="range" id="vol" min="0" max="100" step="5" value="80" aria-label="Volume de la musique"><span id="volv">80</span></div><span class="help">Espace ou → avancer · ← revenir · M musique · + / − volume · F plein écran</span><button id="next" class="go">Suivant →</button></div>
+  <div class="nav"><button id="prev">← Retour</button><div class="vol"><button id="mute" aria-label="Couper ou remettre le son"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path id="w1" d="M16 9.5a3.5 3.5 0 0 1 0 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path id="w2" d="M18.5 7a7 7 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path id="wx" d="M16 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><input type="range" id="vol" min="0" max="100" step="5" value="80" aria-label="Volume de la musique"><span id="volv">80</span></div><span class="help">Espace ou → avancer · ← revenir · M musique (pause / réécouter) · + / − volume · F plein écran</span><button id="next" class="go">Suivant →</button></div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="data.js"></script>
+<script src="https://www.youtube.com/iframe_api" async></script>
 <script type="module">
 import { put, del, watch, watchOnline } from "./fb.js";
 {
@@ -123,7 +144,7 @@ const au = new Audio(); au.preload = "auto";
 let vol = 80; try { const v = +localStorage.getItem("quizVol"); if (localStorage.getItem("quizVol") !== null && v >= 0 && v <= 100) vol = v } catch (e) {}
 let before = 80;
 function setVol(v) {
-  vol = Math.max(0, Math.min(100, Math.round(v / 5) * 5)); au.volume = vol / 100;
+  vol = Math.max(0, Math.min(100, Math.round(v / 5) * 5)); au.volume = vol / 100; try { if (ytMode === "show") ytp?.setVolume(vol) } catch (e) {}
   const s = $("vol"); s.value = vol; s.style.setProperty("--v", vol + "%"); $("volv").textContent = vol;
   $("w1").style.display = vol > 0 ? "" : "none"; $("w2").style.display = vol > 50 ? "" : "none"; $("wx").style.display = vol > 0 ? "none" : "";
   if (vol > 0) before = vol;
@@ -151,14 +172,50 @@ async function find(k) {
 async function load(k) { M[k] = { s: "wait" }; const u = await find(k); M[k] = u ? { s: "ok", u } : { s: "ko" }; music() }
 function music() {
   const el = $("mus"); if (!el) return;
-  if (S.start) { const ok = Object.values(M).filter(m => m.s === "ok").length, ko = R.map((r, k) => M[k]?.s === "ko" ? k + 1 : 0).filter(Boolean); el.textContent = ok + ko.length < R.length ? `Recherche des musiques… ${ok} / ${R.length}` : ko.length ? `Musiques : ${ok} / ${R.length} trouvées. À lancer toi-même : manche ${ko.join(", ")}` : `Musiques : les ${R.length} extraits sont prêts`; return }
-  const m = M[S.r]; el.textContent = !m || m.s === "wait" ? "Recherche de l'extrait…" : m.s === "ok" ? "Extrait prêt : 20 secondes de musique, 30 pour répondre" : "Extrait introuvable : lance la chanson toi-même";
+  if (S.start) { el.textContent = ytOk ? "Musiques : extraits YouTube choisis à la seconde près (Deezer en secours si une vidéo est bloquée)" : "Chargement du lecteur YouTube…"; return }
+  const k = S.r;
+  if (useYT(k)) { el.innerHTML = PH[S.p] === "intro" ? `Extrait : ${mmss(startOf(k))} → ${mmss(startOf(k) + CLIP)} <span class="adj"><button data-n="-5">−5 s</button><button data-n="5">+5 s</button><button data-n="0">Écouter</button></span>` : "Extrait YouTube en cours"; return }
+  const m = M[k]; el.textContent = !m || m.s === "wait" ? "Recherche de l'extrait de secours sur Deezer…" : m.s === "ok" ? "Extrait Deezer prêt (la vidéo YouTube est bloquée)" : "Extrait introuvable : lance la chanson toi-même";
 }
 function play() { const m = M[S.r]; if (m?.s !== "ok") return; au.src = m.u; au.currentTime = 0; au.play().catch(() => { const el = $("mus"); if (el) el.textContent = "Le navigateur a bloqué le son : appuie sur M pour lancer l'extrait" }) }
+
+// Lecteur YouTube caché : extrait choisi à la seconde près, clip montré au dévoilement
+let ytp = null, ytOk = false, ytK = -1, ytMode = "", ytFade = null;
+const ytBad = {}, cfg = { start: {} };
+const startOf = k => +(cfg.start?.[k] ?? R[k].st ?? 0);
+const mmss = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+window.onYouTubeIframeAPIReady = () => {
+  ytp = new YT.Player("yt", { width: 640, height: 360, playerVars: { controls: 0, disablekb: 1, modestbranding: 1, rel: 0, playsinline: 1, iv_load_policy: 3 },
+    events: { onReady: () => { ytOk = true; ytp.setVolume(vol); music() }, onError: () => { if (ytK >= 0) { ytBad[ytK] = true; const k = ytK, mode = ytMode; ytK = -1; stopAll(); if (mode === "clip" && k === S.r) { if (!M[k]) load(k).then(() => { if (k === S.r && PH[S.p] === "listen") play() }); else play() } music() } } } });
+};
+if (window.YT?.loaded) window.onYouTubeIframeAPIReady();
+const useYT = k => R[k].yt && !ytBad[k] && ytOk;
+function stopAll() { clearInterval(ytFade); au.pause(); try { ytp?.pauseVideo() } catch (e) {} $("ytbox").classList.remove("show") }
+function clip(k) {
+  stopAll();
+  if (!useYT(k)) { if (M[k]?.s === "ok") play(); else if (!M[k]) load(k).then(() => { if (k === S.r && PH[S.p] === "listen") play() }); return }
+  const s = startOf(k); ytK = k; ytMode = "clip";
+  ytp.setVolume(vol); ytp.loadVideoById({ videoId: R[k].yt, startSeconds: s, endSeconds: s + CLIP });
+  ytFade = setInterval(() => { try { const t = ytp.getCurrentTime() - s; ytp.setVolume(Math.round(vol * Math.max(0, Math.min(1, (CLIP - t) / 1.5)))); if (t >= CLIP) { ytp.pauseVideo(); clearInterval(ytFade) } } catch (e) {} }, 200);
+}
+function showClip(k) {
+  if (R[k].clip == null || !useYT(k)) return;
+  stopAll(); ytK = k; ytMode = "show"; ytp.setVolume(vol);
+  ytp.loadVideoById({ videoId: R[k].yt, startSeconds: R[k].clip });
+  $("ytbox").classList.add("show");
+}
+function nudge(d) { const k = S.r; cfg.start[k] = Math.max(0, startOf(k) + d); music(); if (online) put("cfg/start/" + k, cfg.start[k]) }
 
 function timer(sec) { clearInterval(tick); let left = sec; const show = () => { const e = $("tm"); if (e) e.textContent = left > 0 ? left : "Stop !" }; show(); tick = setInterval(() => { left--; show(); if (left <= 0) clearInterval(tick) }, 1000) }
 function qr(el, size) { if (!el || !window.QRCode) return; el.innerHTML = ""; new QRCode(el, { text: PHONE, width: size, height: size, colorDark: "#0b1033", colorLight: "#ffffff" }) }
 function choices(list, win, show) { return '<div class="grid">' + list.map((c, i) => `<div class="ch c${i} ${show && i !== win ? 'off' : ''} ${show && i === win ? 'win' : ''}"><b>${L[i]}</b><span>${esc(c)}</span></div>`).join('') + '</div>' }
+// Photos tirées de Wikipédia pour les questions qui en ont
+const pics = {};
+async function faces(k) {
+  for (const [w] of R[k].img) if (!pics[w]) { try { const d = await (await fetch("https://fr.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(w))).json(); pics[w] = d.thumbnail?.source || d.originalimage?.source || "" } catch (e) { pics[w] = "" } }
+  const el = $("faces"); if (!el || S.r !== k) return;
+  el.innerHTML = R[k].img.map(([w, n]) => pics[w] && /^https:\/\//.test(pics[w]) ? `<figure><img src="${esc(pics[w])}" alt="${esc(n)}"><figcaption>${esc(n)}</figcaption></figure>` : "").join("");
+}
 function board(order) { const max = Math.max(1, ...order.map(o => o.s)); return '<div class="board">' + order.map(o => `<div class="row"><span class="nm">${esc(o.n)}</span><span class="bar"><i style="width:${o.s / max * 100}%"></i></span><span class="sc">${o.s}</span></div>`).join('') + '</div>' }
 
 // Ce que voient les téléphones
@@ -190,15 +247,15 @@ function render() {
     <div style="text-align:center"><div class="qr" id="qr"></div><p class="sub" style="margin-top:8px">Une personne par équipe scanne</p><p class="url">${esc(PHONE)}</p></div></div>`;
   } else if (S.end) {
     st = "Fin de partie";
-    const o = ranking();
-    h = `<p class="sub">Et l'équipe gagnante est…</p><p class="big pop gold">${esc(o[0].n)}</p>` + board(o);
+    const o = ranking(), col = (x, c) => x ? `<div class="pod ${c}"><span class="pn">${esc(x.n)}</span><span class="ps">${x.s} pts</span><div class="block">${c === "p1" ? 1 : c === "p2" ? 2 : 3}</div></div>` : "";
+    h = `<p class="sub">Et les grands gagnants sont…</p><div class="podium">${col(o[1], "p2")}${col(o[0], "p1")}${col(o[2], "p3")}</div>` + (o[3] ? `<p class="sub">4<sup>e</sup> : ${esc(o[3].n)} · ${o[3].s} pts</p>` : "") + `<button class="go big-btn" id="lobby">Retour au lobby</button>`;
     confetti(260);
   } else {
     const r = R[S.r], ph = PH[S.p]; st = `Manche ${S.r + 1} / ${R.length}`;
     if (ph === "intro") h = `<p class="sub">Manche</p><p class="big pop">${S.r + 1}</p><p class="sub" id="mus"></p><p class="sub">Suivant pour lancer l'extrait et le chrono.</p>`;
     if (ph === "listen") h = `<span class="pts">Cash 6 · Carré 4 · Duo 2</span><div class="eq">${Array.from({ length: 14 }, (_, i) => `<i style="animation-delay:${(i * 137 % 900) / 1000}s"></i>`).join('')}</div><div class="timer" id="tm"></div><p class="mid">Quel est ce titre ?</p><p class="sub">Choisissez votre mode de réponse sur le téléphone · <span id="mus"></span></p>`;
     if (ph === "reveal") h = `<p class="sub">C'était…</p><div class="ans pop"><p class="big gold">${esc(r.song)}</p><p class="mid">${esc(r.art)}</p></div><p class="sub">Les points sont comptés tout seuls. Clique pour corriger si besoin.</p>`;
-    if (ph === "q" || ph === "qa") { const show = ph === "qa"; h = `<span class="pts">Question bonus : ${BONUS} points</span><p class="mid">${esc(r.q)}</p>` + choices(r.o, r.a, show) + (show ? `<p class="sub pop">${esc(r.x)}</p>` : "") }
+    if (ph === "q" || ph === "qa") { const show = ph === "qa"; h = `<span class="pts">Question bonus : ${BONUS} points</span><p class="mid">${esc(r.q)}</p>` + (r.img ? '<div class="faces" id="faces"></div>' : "") + choices(r.o, r.a, show) + (show ? `<p class="sub pop">${esc(r.x)}</p>` : "") }
     if (ph === "score") h = `<p class="mid">Classement après la manche ${S.r + 1}</p>` + board(ranking());
   }
   m.innerHTML = h;
@@ -206,11 +263,12 @@ function render() {
   if (S.start) { qr($("qr"), 280); $("reset").addEventListener("click", reset) }
   if (!S.start && !S.end) {
     const ph = PH[S.p];
-    if (ph === "intro") { au.pause(); if (M[S.r]?.s !== "wait") load(S.r) }
-    if (ph === "listen") { timer(LISTEN); play() }
-    if (ph === "reveal") confetti(60);
-    if (ph === "q" || ph === "score") au.pause();
-  } else au.pause();
+    if (ph === "intro") { stopAll(); if (useYT(S.r)) try { ytp.cueVideoById({ videoId: R[S.r].yt, startSeconds: startOf(S.r) }) } catch (e) {} }
+    if (ph === "listen") { timer(LISTEN); clip(S.r) }
+    if (ph === "reveal") { confetti(60); showClip(S.r) }
+    if (ph === "q" || ph === "score" || ph === "qa") stopAll();
+    if (ph === "q" && R[S.r].img) faces(S.r);
+  } else stopAll();
   music(); teams(); save(); sync();
 }
 
@@ -249,6 +307,11 @@ function prev() {
   else S.start = true;
   render();
 }
+async function lobby() {
+  S = { start: true, end: false, r: 0, p: 0, ov: {}, ovq: {} };
+  A = {}; if (online) await del("answers");
+  render();
+}
 async function reset() {
   S = { start: true, end: false, r: 0, p: 0, ov: {}, ovq: {} };
   A = {}; T = DEF.slice();
@@ -264,8 +327,12 @@ document.addEventListener("keydown", e => {
   if (e.key === "-" || e.key === "ArrowDown") { e.preventDefault(); setVol(vol - 10); return }
   if (e.key === " " || e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); next() }
   if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); prev() }
-  if (e.key === "m" || e.key === "M") { if (au.src && !au.paused) au.pause(); else if (M[S.r]?.s === "ok") { if (!au.src || au.ended || au.currentTime >= CLIP) play(); else au.play().catch(() => {}) } }
+  if (e.key === "m" || e.key === "M") { if (!au.paused) au.pause(); else if (ytp && ytK === S.r && ytp.getPlayerState?.() === 1) ytp.pauseVideo(); else clip(S.r) }
   if (e.key === "f" || e.key === "F") { const d = document.documentElement; (document.fullscreenElement ? document.exitFullscreen() : d.requestFullscreen?.())?.catch?.(() => {}) }
+});
+$("main").addEventListener("click", e => {
+  const b = e.target.closest("button[data-n]"); if (b) { const d = +b.dataset.n; if (d) nudge(d); else clip(S.r); b.blur() }
+  if (e.target.closest("#lobby")) lobby();
 });
 $("teams").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return; const t = +b.dataset.t, k = S.r;
@@ -284,8 +351,7 @@ function loop() { cx.clearRect(0, 0, cv.width, cv.height); parts = parts.filter(
 
 try { const s = JSON.parse(localStorage.getItem("quizNY3") || "null"); if (s && s.ov) S = Object.assign(S, s) } catch (e) {}
 render();
-// Vérifie dès le départ quelles musiques Deezer trouve
-(async () => { for (let k = 0; k < R.length; k++) { if (!M[k]) await load(k) } })();
+watch("cfg", v => { cfg.start = v?.start || {}; if (!S.start && PH[S.p] === "intro") music() });
 watchOnline(v => { online = v; if (v) sync(); showStep() });
 watch("answers", v => { A = v || {}; teams() });
 watch("teams", v => {
