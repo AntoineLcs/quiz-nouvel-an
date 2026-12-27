@@ -67,9 +67,6 @@ main{flex:1;display:flex;flex-direction:column;justify-content:center;align-item
 .mini .qr{padding:8px;border-radius:12px}.mini .qr img,.mini .qr canvas{width:110px!important}
 .adj{display:inline-flex;gap:8px;margin-left:10px;vertical-align:middle}
 .adj button{background:var(--bg2);border:2px solid var(--line);padding:0 14px;font-size:16px}
-.ytbox{position:fixed;left:0;bottom:0;width:320px;height:180px;opacity:0;pointer-events:none;z-index:-1}
-.ytbox.show{left:50%;top:46%;bottom:auto;transform:translate(-50%,-50%);width:min(64vw,1000px);height:auto;aspect-ratio:16/9;opacity:1;z-index:5;border-radius:18px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.6);border:4px solid var(--gold)}
-.ytbox iframe{width:100%;height:100%;border:0;display:block}
 .faces{display:flex;gap:clamp(16px,4vw,60px);justify-content:center}
 .faces figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:8px}
 .faces img{width:clamp(110px,14vw,200px);aspect-ratio:1;object-fit:cover;object-position:top;border-radius:50%;border:4px solid var(--gold)}
@@ -90,7 +87,6 @@ main{flex:1;display:flex;flex-direction:column;justify-content:center;align-item
 </head>
 <body>
 <canvas id="fx"></canvas>
-<div class="ytbox" id="ytbox"><div id="yt"></div></div>
 <div id="app">
   <header><h1>Quiz du nouvel an</h1><span id="step"><span class="dot off"></span>Connexion…</span></header>
   <main id="main"><p class="big">Chargement…</p></main>
@@ -99,9 +95,9 @@ main{flex:1;display:flex;flex-direction:column;justify-content:center;align-item
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="data.js"></script>
-<script src="https://www.youtube.com/iframe_api" async></script>
 <script type="module">
 import { put, del, watch, watchOnline } from "./fb.js";
+import { pick, seg } from "./dz.js";
 {
 // Questions brouillées pour ne pas être lisibles dans le code source
 const R = (() => { const k = "bonne-annee-2027", b = atob(window.QZ), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i) ^ k.charCodeAt(i % k.length); return JSON.parse(new TextDecoder().decode(u)); })();
@@ -139,12 +135,12 @@ const reached = (k, ph) => S.end || k < S.r || (k === S.r && !S.start && S.p >= 
 function total(t) { let s = 0; for (let k = 0; k < R.length; k++) { if (reached(k, "reveal")) s += btPts(k, t); if (reached(k, "qa") && bqOk(k, t)) s += BONUS } return s }
 const ranking = () => T.map((n, i) => ({ n, s: total(i) })).sort((a, b) => b.s - a.s);
 
-// Musique : extrait de 30 s trouvé sur Deezer au moment de la manche
+// Musique : extrait Deezer (30 s, sans pub), début et durée réglés sur la page de réglages
 const au = new Audio(); au.preload = "auto";
 let vol = 80; try { const v = +localStorage.getItem("quizVol"); if (localStorage.getItem("quizVol") !== null && v >= 0 && v <= 100) vol = v } catch (e) {}
-let before = 80;
+let before = 80, segEnd = 30;
 function setVol(v) {
-  vol = Math.max(0, Math.min(100, Math.round(v / 5) * 5)); au.volume = vol / 100; try { if (ytMode === "show") ytp?.setVolume(vol) } catch (e) {}
+  vol = Math.max(0, Math.min(100, Math.round(v / 5) * 5)); au.volume = vol / 100;
   const s = $("vol"); s.value = vol; s.style.setProperty("--v", vol + "%"); $("volv").textContent = vol;
   $("w1").style.display = vol > 0 ? "" : "none"; $("w2").style.display = vol > 50 ? "" : "none"; $("wx").style.display = vol > 0 ? "none" : "";
   if (vol > 0) before = vol;
@@ -152,59 +148,27 @@ function setVol(v) {
 }
 $("mute").addEventListener("click", e => { setVol(vol > 0 ? 0 : before); e.currentTarget.blur() });
 setVol(vol);
-// Coupe l'extrait à CLIP secondes, avec un fondu sur la dernière seconde et demie
-au.addEventListener("timeupdate", () => { const t = au.currentTime; if (t >= CLIP) { au.pause(); au.volume = vol / 100 } else au.volume = vol / 100 * Math.min(1, (CLIP - t) / 1.5) });
+// Coupe l'extrait à la fin du passage choisi, avec un fondu sur la dernière seconde et demie
+au.addEventListener("timeupdate", () => { const t = au.currentTime; if (t >= segEnd) { au.pause(); au.volume = vol / 100 } else au.volume = vol / 100 * Math.min(1, (segEnd - t) / 1.5) });
 $("vol").addEventListener("input", e => setVol(+e.target.value));
 $("vol").addEventListener("change", e => e.target.blur());
-const M = {};
-function jsonp(url) { return new Promise((res, rej) => { const cb = "dz" + Math.random().toString(36).slice(2), s = document.createElement("script"); const done = () => { delete window[cb]; s.remove() }; window[cb] = d => { done(); res(d) }; s.onerror = () => { done(); rej(new Error("réseau")) }; s.src = url + (url.includes("?") ? "&" : "?") + "output=jsonp&callback=" + cb; document.head.appendChild(s); setTimeout(() => { done(); rej(new Error("délai")) }, 8000) }) }
-async function find(k) {
-  const r = R[k], qs = [`artist:"${r.art}" track:"${r.song}"`, `${r.song} ${r.art}`];
-  for (const q of qs) {
-    try {
-      const d = await jsonp("https://api.deezer.com/search?limit=10&q=" + encodeURIComponent(q));
-      const hit = (d.data || []).find(x => x.preview && near(x.artist?.name, r.art));
-      if (hit) return hit.preview;
-    } catch (e) {}
-  }
-  return null;
-}
-async function load(k) { M[k] = { s: "wait" }; const u = await find(k); M[k] = u ? { s: "ok", u } : { s: "ko" }; music() }
+const M = {}, cfg = { dz: {}, off: {}, len: {} };
+async function load(k) { M[k] = { s: "wait" }; music(); const t = await pick(R[k], cfg.dz?.[k]); M[k] = t ? { s: "ok", u: t.preview } : { s: "ko" }; music() }
 function music() {
   const el = $("mus"); if (!el) return;
-  if (S.start) { el.textContent = ytOk ? "Musiques : extraits YouTube choisis à la seconde près (Deezer en secours si une vidéo est bloquée)" : "Chargement du lecteur YouTube…"; return }
-  const k = S.r;
-  if (useYT(k)) { el.textContent = PH[S.p] === "intro" ? `Extrait prêt : ${mmss(startOf(k))} → ${mmss(startOf(k) + CLIP)}` : "Extrait YouTube en cours"; return }
-  const m = M[k]; el.textContent = !m || m.s === "wait" ? "Recherche de l'extrait de secours sur Deezer…" : m.s === "ok" ? "Extrait Deezer prêt (la vidéo YouTube est bloquée)" : "Extrait introuvable : lance la chanson toi-même";
+  if (S.start) { el.textContent = "Musiques : extraits Deezer, sans pub"; return }
+  const k = S.r, m = M[k], [o, l] = seg(cfg, k);
+  el.textContent = !m || m.s === "wait" ? "Recherche de l'extrait…" : m.s === "ko" ? "Extrait introuvable : lance la chanson toi-même" : PH[S.p] === "intro" ? `Extrait prêt : ${l} secondes de musique` : "";
 }
-function play() { const m = M[S.r]; if (m?.s !== "ok") return; au.src = m.u; au.currentTime = 0; au.play().catch(() => { const el = $("mus"); if (el) el.textContent = "Le navigateur a bloqué le son : appuie sur M pour lancer l'extrait" }) }
-
-// Lecteur YouTube caché : extrait choisi à la seconde près, clip montré au dévoilement
-let ytp = null, ytOk = false, ytK = -1, ytMode = "", ytFade = null;
-const ytBad = {}, cfg = { start: {}, yt: {} };
-const ytOf = k => cfg.yt?.[k] || R[k].yt;
-const startOf = k => +(cfg.start?.[k] ?? R[k].st ?? 0);
-const mmss = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
-window.onYouTubeIframeAPIReady = () => {
-  ytp = new YT.Player("yt", { width: 640, height: 360, playerVars: { controls: 0, disablekb: 1, modestbranding: 1, rel: 0, playsinline: 1, iv_load_policy: 3 },
-    events: { onReady: () => { ytOk = true; ytp.setVolume(vol); music() }, onError: () => { if (ytK >= 0) { ytBad[ytK] = true; const k = ytK, mode = ytMode; ytK = -1; stopAll(); if (mode === "clip" && k === S.r) { if (!M[k]) load(k).then(() => { if (k === S.r && PH[S.p] === "listen") play() }); else play() } music() } } } });
-};
-if (window.YT?.loaded) window.onYouTubeIframeAPIReady();
-const useYT = k => ytOf(k) && !ytBad[k] && ytOk;
-function stopAll() { clearInterval(ytFade); au.pause(); try { ytp?.pauseVideo() } catch (e) {} $("ytbox").classList.remove("show") }
-function clip(k) {
-  stopAll();
-  if (!useYT(k)) { if (M[k]?.s === "ok") play(); else if (!M[k]) load(k).then(() => { if (k === S.r && PH[S.p] === "listen") play() }); return }
-  const s = startOf(k); ytK = k; ytMode = "clip";
-  ytp.setVolume(vol); ytp.loadVideoById({ videoId: ytOf(k), startSeconds: s, endSeconds: s + CLIP });
-  ytFade = setInterval(() => { try { const t = ytp.getCurrentTime() - s; ytp.setVolume(Math.round(vol * Math.max(0, Math.min(1, (CLIP - t) / 1.5)))); if (t >= CLIP) { ytp.pauseVideo(); clearInterval(ytFade) } } catch (e) {} }, 200);
+function play() {
+  const m = M[S.r]; if (m?.s !== "ok") return;
+  const [o, l] = seg(cfg, S.r); segEnd = o + l;
+  au.src = m.u + "#t=" + o;
+  au.addEventListener("loadedmetadata", () => { if (Math.abs(au.currentTime - o) > .5) au.currentTime = o }, { once: true });
+  au.play().catch(() => { const el = $("mus"); if (el) el.textContent = "Le navigateur a bloqué le son : appuie sur M pour lancer l'extrait" });
 }
-function showClip(k) {
-  if (R[k].clip == null || !useYT(k)) return;
-  stopAll(); ytK = k; ytMode = "show"; ytp.setVolume(vol);
-  ytp.loadVideoById({ videoId: ytOf(k), startSeconds: R[k].clip });
-  $("ytbox").classList.add("show");
-}
+function stopAll() { au.pause() }
+function clip(k) { stopAll(); if (M[k]?.s === "ok") play(); else load(k).then(() => { if (k === S.r && PH[S.p] === "listen") play() }) }
 
 function timer(sec) { clearInterval(tick); let left = sec; const show = () => { const e = $("tm"); if (e) e.textContent = left > 0 ? left : "Stop !" }; show(); tick = setInterval(() => { left--; show(); if (left <= 0) clearInterval(tick) }, 1000) }
 function qr(el, size) { if (!el || !window.QRCode) return; el.innerHTML = ""; new QRCode(el, { text: PHONE, width: size, height: size, colorDark: "#0b1033", colorLight: "#ffffff" }) }
@@ -263,9 +227,9 @@ function render() {
   if (S.start) { qr($("qr"), 280); $("reset").addEventListener("click", reset) }
   if (!S.start && !S.end) {
     const ph = PH[S.p];
-    if (ph === "intro") { stopAll(); if (useYT(S.r)) try { ytp.cueVideoById({ videoId: ytOf(S.r), startSeconds: startOf(S.r) }) } catch (e) {} }
+    if (ph === "intro") { stopAll(); load(S.r) }
     if (ph === "listen") { timer(LISTEN); clip(S.r) }
-    if (ph === "reveal") { confetti(60); showClip(S.r) }
+    if (ph === "reveal") confetti(60);
     if (ph === "q" || ph === "score" || ph === "qa") stopAll();
     if (ph === "q" && R[S.r].img) faces(S.r);
   } else stopAll();
@@ -327,7 +291,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "-" || e.key === "ArrowDown") { e.preventDefault(); setVol(vol - 10); return }
   if (e.key === " " || e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); next() }
   if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); prev() }
-  if (e.key === "m" || e.key === "M") { if (!au.paused) au.pause(); else if (ytp && ytK === S.r && ytp.getPlayerState?.() === 1) ytp.pauseVideo(); else clip(S.r) }
+  if (e.key === "m" || e.key === "M") { if (!au.paused) au.pause(); else clip(S.r) }
   if (e.key === "f" || e.key === "F") { const d = document.documentElement; (document.fullscreenElement ? document.exitFullscreen() : d.requestFullscreen?.())?.catch?.(() => {}) }
 });
 $("main").addEventListener("click", e => {
@@ -350,7 +314,7 @@ function loop() { cx.clearRect(0, 0, cv.width, cv.height); parts = parts.filter(
 
 try { const s = JSON.parse(localStorage.getItem("quizNY3") || "null"); if (s && s.ov) S = Object.assign(S, s) } catch (e) {}
 render();
-watch("cfg", v => { const old = cfg.yt; cfg.start = v?.start || {}; cfg.yt = v?.yt || {}; for (const k in cfg.yt) if (cfg.yt[k] !== old?.[k]) delete ytBad[k]; if (!S.start && PH[S.p] === "intro") music() });
+watch("cfg", v => { cfg.dz = v?.dz || {}; cfg.off = v?.off || {}; cfg.len = v?.len || {}; if (!S.start && PH[S.p] === "intro") load(S.r) });
 watchOnline(v => { online = v; if (v) sync(); showStep() });
 watch("answers", v => { A = v || {}; teams() });
 watch("teams", v => {
