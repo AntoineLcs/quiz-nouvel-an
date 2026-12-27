@@ -173,7 +173,7 @@ async function find(k) {
 async function load(k) { M[k] = { s: "wait" }; const u = await find(k); M[k] = u ? { s: "ok", u } : { s: "ko" }; music() }
 function music() {
   const el = $("mus"); if (!el) return;
-  if (S.start) { el.textContent = ytOk ? "Musiques : extraits YouTube choisis à la seconde près (Deezer en secours si une vidéo est bloquée)" : "Chargement du lecteur YouTube…"; return }
+  if (S.start) { el.textContent = !ytOk ? "Chargement du lecteur YouTube…" : !useYT(0) ? "Musique de la manche 1 : extrait Deezer (pas de pub)" : P[0]?.warm ? "✓ Musique de la manche 1 prête : pub déjà passée" : "Musique de la manche 1 : chargement en silence, la pub éventuelle passe…"; return }
   const k = S.r;
   if (useYT(k)) { el.textContent = PH[S.p] === "intro" ? `Extrait prêt : ${mmss(startOf(k))} → ${mmss(startOf(k) + CLIP)}${P[k]?.warm ? " · pub déjà passée" : " · chargement en silence…"}` : "Extrait YouTube en cours"; return }
   const m = M[k]; el.textContent = !m || m.s === "wait" ? "Recherche de l'extrait de secours sur Deezer…" : m.s === "ok" ? "Extrait Deezer prêt (la vidéo YouTube est bloquée)" : "Extrait introuvable : lance la chanson toi-même";
