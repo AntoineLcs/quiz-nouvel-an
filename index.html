@@ -32,6 +32,11 @@ p{margin:0}
 .lab{display:block;text-align:left;color:var(--mute);font-size:15px;margin:12px 0 6px}
 form{text-align:left}
 footer{display:flex;justify-content:space-between;align-items:center;color:var(--mute);font-size:14px}
+#rick{position:fixed;inset:0;z-index:50;background:rgba(5,8,30,.96);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;text-align:center}
+#rick .rk{font-size:24px;font-weight:700;color:var(--gold);margin:0}
+#rick .rkv{width:100%;max-width:640px;aspect-ratio:16/9;border-radius:14px;overflow:hidden;border:3px solid var(--gold)}
+#rick iframe{width:100%;height:100%;border:0;display:block}
+#rick button{min-width:10em}
 </style>
 </head>
 <body>
@@ -111,9 +116,17 @@ $("main").addEventListener("click", e => {
     write("pick", b.dataset.pick); return;
   }
   if (b.dataset.k === "bt" && cur("pick")) send("bt", { s: cur("pick"), i: +b.dataset.i });
-  if (b.dataset.k === "bq") send("bq", { i: +b.dataset.i });
+  if (b.dataset.k === "bq") { const rk = live?.rick && !cur("bq") ? live.rick : null; send("bq", { i: +b.dataset.i }); if (rk) rickroll(rk) }
 });
 
+// Piège : à la question bonus de Rick Astley, répondre lance le clip sur le téléphone
+function rickroll(rk) {
+  if (!/^[\w-]{6,20}$/.test(rk.v)) return;
+  const o = document.createElement("div"); o.id = "rick"; o.dataset.r = live.r;
+  o.innerHTML = `<p class="rk pop">Vous venez de vous faire rickroller !</p><div class="rkv"><iframe src="https://www.youtube.com/embed/${rk.v}?autoplay=1&playsinline=1&rel=0&start=${+rk.s || 0}" allow="autoplay; encrypted-media; fullscreen" allowfullscreen title="Never Gonna Give You Up"></iframe></div><p class="mute">Votre réponse est quand même envoyée.</p><button id="rkx">Fermer</button>`;
+  document.getElementById("rick")?.remove(); document.body.appendChild(o);
+  o.querySelector("#rkx").addEventListener("click", () => o.remove());
+}
 watchOnline(v => { $("net").innerHTML = `<span class="dot ${v ? '' : 'off'}"></span>${v ? "Connecté" : "Hors ligne"}` });
 watch("teams", v => { teams = v ? Object.keys(v).sort().map(k => v[k]) : []; if (team !== null && team >= teams.length) { team = null; named = false }
   // Après « Nouvelle partie » sur la télé, chaque téléphone rechoisit son équipe
@@ -121,7 +134,7 @@ watch("teams", v => { teams = v ? Object.keys(v).sort().map(k => v[k]) : []; if 
   render() });
 watch("scores", v => { scores = v || {}; render() });
 watch("answers", v => { ans = v || {}; render() });
-watch("live", v => { live = v; render() });
+watch("live", v => { live = v; const rk = document.getElementById("rick"); if (rk && (!v || String(v.r) !== rk.dataset.r || !["q", "qa"].includes(v.ph))) rk.remove(); render() });
 
 // Garde l'écran allumé pendant la partie
 let lock = null;

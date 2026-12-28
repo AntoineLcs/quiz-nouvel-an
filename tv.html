@@ -71,10 +71,12 @@ main{flex:1;display:flex;flex-direction:column;justify-content:center;align-item
 .ytbox.show{left:50%;top:46%;bottom:auto;transform:translate(-50%,-50%);width:min(64vw,1000px);height:auto;aspect-ratio:16/9;opacity:1;z-index:5;border-radius:18px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.6);border:4px solid var(--gold)}
 .ytbox .yp{position:absolute;inset:0;z-index:0}.ytbox .yp.act{z-index:2}
 .ytbox iframe{width:100%;height:100%;border:0;display:block}
-.faces{display:flex;gap:clamp(16px,4vw,60px);justify-content:center}
+.faces{display:flex;gap:clamp(16px,3vw,48px);justify-content:center;align-items:center}
+.faces .mid{flex:0 1 auto;max-width:34vw;margin:0}
 .faces figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:8px}
-.faces img{width:clamp(110px,14vw,200px);aspect-ratio:1;object-fit:cover;object-position:top;border-radius:50%;border:4px solid var(--gold)}
+.faces img{width:clamp(80px,min(10vw,15vh),180px);aspect-ratio:1;object-fit:cover;object-position:top;border-radius:50%;border:4px solid var(--gold)}
 .faces figcaption{font-size:clamp(16px,1.6vw,22px);font-weight:600}
+@media (max-height:820px){.ch{font-size:clamp(18px,3.6vh,36px);padding:clamp(10px,1.8vh,28px) clamp(14px,1.8vw,28px)}.mid{font-size:clamp(22px,5vh,48px)}.faces figcaption{font-size:15px}main{gap:clamp(8px,2vh,32px)}}
 .podium{display:flex;align-items:flex-end;justify-content:center;gap:clamp(10px,2vw,28px);width:min(1000px,100%)}
 .pod{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;max-width:300px}
 .pn{font-size:clamp(18px,2.2vw,32px);font-weight:700;text-align:center;overflow:hidden;text-overflow:ellipsis;max-width:100%;white-space:nowrap}
@@ -254,7 +256,8 @@ const pics = {};
 async function faces(k) {
   for (const [w] of R[k].img) if (!pics[w]) { try { const d = await (await fetch("https://fr.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(w))).json(); pics[w] = d.thumbnail?.source || d.originalimage?.source || "" } catch (e) { pics[w] = "" } }
   const el = $("faces"); if (!el || S.r !== k) return;
-  el.innerHTML = R[k].img.map(([w, n]) => pics[w] && /^https:\/\//.test(pics[w]) ? `<figure><img src="${esc(pics[w])}" alt="${esc(n)}"><figcaption>${esc(n)}</figcaption></figure>` : "").join("");
+  const f = R[k].img.map(([w, n]) => pics[w] && /^https:\/\//.test(pics[w]) ? `<figure><img src="${esc(pics[w])}" alt="${esc(n)}"><figcaption>${esc(n)}</figcaption></figure>` : "");
+  const h = Math.ceil(f.length / 2); el.innerHTML = f.slice(0, h).join("") + `<p class="mid">${esc(R[k].q)}</p>` + f.slice(h).join("");
 }
 function board(order) { const max = Math.max(1, ...order.map(o => o.s)); return '<div class="board">' + order.map(o => `<div class="row"><span class="nm">${esc(o.n)}</span><span class="bar"><i style="width:${o.s / max * 100}%"></i></span><span class="sc">${o.s}</span></div>`).join('') + '</div>' }
 
@@ -264,7 +267,7 @@ function live() {
   if (S.end) return { ph: "end", at: Date.now() };
   const r = R[S.r], ph = PH[S.p], o = { r: S.r, n: R.length, ph, at: Date.now() };
   if (ph === "listen") { o.c4 = r.c4.map((t, i) => ({ i, t })); o.c2 = o.c4.filter(c => r.c2.includes(c.t)) }
-  if (ph === "q") { o.q = r.q; o.choices = r.o.map((t, i) => ({ i, t })) }
+  if (ph === "q") { o.q = r.q; o.choices = r.o.map((t, i) => ({ i, t })); if (r.clip != null && ytOf(S.r)) o.rick = { v: ytOf(S.r), s: r.clip } }
   return o;
 }
 function sync() {
@@ -295,7 +298,7 @@ function render() {
     if (ph === "intro") h = `<p class="sub">Manche</p><p class="big pop">${S.r + 1}</p><p class="sub" id="mus"></p><p class="sub">Suivant pour lancer l'extrait et le chrono.</p>`;
     if (ph === "listen") h = `<span class="pts">Cash 6 · Carré 4 · Duo 2</span><div class="eq">${Array.from({ length: 14 }, (_, i) => `<i style="animation-delay:${(i * 137 % 900) / 1000}s"></i>`).join('')}</div><div class="timer" id="tm"></div><p class="mid">Quel est ce titre ?</p><p class="sub">Choisissez votre mode de réponse sur le téléphone · <span id="mus"></span></p>`;
     if (ph === "reveal") h = `<p class="sub">C'était…</p><div class="ans pop"><p class="big gold">${esc(r.song)}</p><p class="mid">${esc(r.art)}</p></div><p class="sub">Les points sont comptés tout seuls. Clique pour corriger si besoin.</p>`;
-    if (ph === "q" || ph === "qa") { const show = ph === "qa"; h = `<span class="pts">Question bonus : ${BONUS} points</span><p class="mid">${esc(r.q)}</p>` + (r.img ? '<div class="faces" id="faces"></div>' : "") + choices(r.o, r.a, show) + (show ? `<p class="sub pop">${esc(r.x)}</p>` : "") }
+    if (ph === "q" || ph === "qa") { const show = ph === "qa"; h = `<span class="pts">Question bonus : ${BONUS} points</span>` + (r.img ? `<div class="faces" id="faces"><p class="mid">${esc(r.q)}</p></div>` : `<p class="mid">${esc(r.q)}</p>`) + choices(r.o, r.a, show) + (show ? `<p class="sub pop">${esc(r.x)}</p>` : "") }
     if (ph === "score") h = `<p class="mid">Classement après la manche ${S.r + 1}</p>` + board(ranking());
   }
   m.innerHTML = h;
@@ -307,7 +310,7 @@ function render() {
     if (ph === "listen") { timer(LISTEN); clip(S.r) }
     if (ph === "reveal") { confetti(60); showClip(S.r) }
     if (ph === "q" || ph === "score" || ph === "qa") stopAll();
-    if (ph === "q" && R[S.r].img) faces(S.r);
+    if ((ph === "q" || ph === "qa") && R[S.r].img) faces(S.r);
   } else stopAll();
   music(); teams(); save(); sync(); warmAround();
 }
