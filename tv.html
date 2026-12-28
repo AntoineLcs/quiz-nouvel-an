@@ -131,7 +131,7 @@ function near(text, ref) { const n = norm(text), t = norm(ref); if (!n) return f
 function auto(k, t) {
   const a = A[k]?.bt?.[t], r = R[k]; if (!a) return 0;
   const win = r.c4.indexOf(correct(r));
-  if (a.s === "cash") return (near(a.title, r.song) ? 4 : 0) + (near(a.artist, r.art) ? 2 : 0);
+  if (a.s === "cash") return ([r.song, ...(r.ta || [])].some(x => near(a.title, x)) ? 4 : 0) + ([r.art, ...(r.aa || [])].some(x => near(a.artist, x)) ? 2 : 0);
   if (a.s === "carre") return a.i === win ? 4 : 0;
   if (a.s === "duo") return a.i === win ? 2 : 0;
   return 0;
