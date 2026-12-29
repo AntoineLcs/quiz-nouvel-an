@@ -37,6 +37,10 @@ footer{display:flex;justify-content:space-between;align-items:center;color:var(-
 #rick .rkv{width:100%;max-width:640px;aspect-ratio:16/9;border-radius:14px;overflow:hidden;border:3px solid var(--gold)}
 #rick iframe{width:100%;height:100%;border:0;display:block}
 #rick button{min-width:10em}
+#pvbox{position:fixed;left:0;bottom:0;width:320px;height:180px;opacity:0;pointer-events:none;z-index:-1}
+#pvbox.show{bottom:auto;background:#000;opacity:1;pointer-events:auto;z-index:60;border-radius:14px;overflow:hidden;border:3px solid var(--gold)}
+#pvbox iframe{width:100%;height:100%;border:0;display:block}
+#rick .rkv:empty{border-color:transparent}
 </style>
 </head>
 <body>
@@ -116,16 +120,35 @@ $("main").addEventListener("click", e => {
     write("pick", b.dataset.pick); return;
   }
   if (b.dataset.k === "bt" && cur("pick")) send("bt", { s: cur("pick"), i: +b.dataset.i });
-  if (b.dataset.k === "bq") { const rk = live?.rick && !cur("bq") ? live.rick : null; send("bq", { i: +b.dataset.i }); if (rk) rickroll(rk) }
+  if (b.dataset.k === "bq") { const rk = live?.ph === "q" && live?.pv && !cur("bq") ? live.pv : null; send("bq", { i: +b.dataset.i }); if (rk) rickroll(rk) }
 });
 
-// Piège : à la question bonus de Rick Astley, répondre lance le clip sur le téléphone
+// Piège : à la question bonus de Rick Astley, répondre lance le clip sur le téléphone.
+// Le clip est préchargé sans le son dès le début de la manche : la pub éventuelle passe avant, puis il attend en pause.
+let pv = null; // { v, s, p, warm, w }
+function ytApi() { return new Promise(ok => { if (window.YT?.Player) return ok(); const prev = window.onYouTubeIframeAPIReady; window.onYouTubeIframeAPIReady = () => { prev?.(); ok() }; if (!document.getElementById("ytapi")) { const s = document.createElement("script"); s.id = "ytapi"; s.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(s) } }) }
+async function warmPv(rk) {
+  if (!rk || !/^[\w-]{6,20}$/.test(rk.v) || (pv && pv.v === rk.v)) return;
+  dropPv(); const o = pv = { v: rk.v, s: +rk.s || 0, warm: false };
+  try { await ytApi() } catch (e) { return }
+  if (pv !== o) return;
+  const box = document.createElement("div"); box.id = "pvbox"; box.innerHTML = '<div id="pvp"></div>'; document.body.appendChild(box); o.box = box;
+  o.p = new YT.Player("pvp", { width: 640, height: 360, playerVars: { controls: 1, playsinline: 1, rel: 0, modestbranding: 1, mute: 1, autoplay: 1, start: o.s },
+    events: { onReady: () => {
+      o.ready = true; if (o.want) return show(o);
+      o.p.mute(); o.p.loadVideoById({ videoId: o.v, startSeconds: o.s }); const t0 = Date.now();
+      o.w = setInterval(() => { try { if (o.want) { clearInterval(o.w); return } if (o.p.getPlayerState() === 1 && o.p.getCurrentTime() > o.s + 1) { o.p.pauseVideo(); o.p.seekTo(o.s, true); o.warm = true; clearInterval(o.w) } else if (Date.now() - t0 > 120000) clearInterval(o.w) } catch (e) {} }, 300);
+    } } });
+}
+function dropPv() { if (!pv) return; clearInterval(pv.w); try { pv.p?.destroy() } catch (e) {} pv.box?.remove(); pv = null; document.getElementById("rick")?.remove() }
+function show(o) { try { clearInterval(o.w); o.p.unMute(); o.p.setVolume(100); o.p.seekTo(o.s, true); o.p.playVideo() } catch (e) {} }
 function rickroll(rk) {
-  if (!/^[\w-]{6,20}$/.test(rk.v)) return;
   const o = document.createElement("div"); o.id = "rick"; o.dataset.r = live.r;
-  o.innerHTML = `<p class="rk pop">Vous venez de vous faire rickroller !</p><div class="rkv"><iframe src="https://www.youtube.com/embed/${rk.v}?autoplay=1&playsinline=1&rel=0&start=${+rk.s || 0}" allow="autoplay; encrypted-media; fullscreen" allowfullscreen title="Never Gonna Give You Up"></iframe></div><p class="mute">Votre réponse est quand même envoyée.</p><button id="rkx">Fermer</button>`;
+  o.innerHTML = `<p class="rk pop">Vous venez de vous faire rickroller !</p><div class="rkv" id="rkv"></div><p class="mute">Votre réponse est quand même envoyée. Touchez la vidéo si le son ne démarre pas.</p><button id="rkx">Fermer</button>`;
   document.getElementById("rick")?.remove(); document.body.appendChild(o);
-  o.querySelector("#rkx").addEventListener("click", () => o.remove());
+  if (pv?.p && pv.v === rk.v) { pv.want = true; const b = pv.box, r = o.querySelector("#rkv").getBoundingClientRect(); Object.assign(b.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" }); b.classList.add("show"); if (pv.ready) show(pv) }
+  else o.querySelector("#rkv").innerHTML = `<iframe src="https://www.youtube.com/embed/${rk.v}?autoplay=1&playsinline=1&rel=0&start=${+rk.s || 0}" allow="autoplay; encrypted-media; fullscreen" allowfullscreen title="Clip"></iframe>`;
+  o.querySelector("#rkx").addEventListener("click", () => { o.remove(); if (pv) { pv.box?.classList.remove("show"); pv.box?.removeAttribute("style"); try { pv.p.pauseVideo() } catch (e) {} } });
 }
 watchOnline(v => { $("net").innerHTML = `<span class="dot ${v ? '' : 'off'}"></span>${v ? "Connecté" : "Hors ligne"}` });
 watch("teams", v => { teams = v ? Object.keys(v).sort().map(k => v[k]) : []; if (team !== null && team >= teams.length) { team = null; named = false }
@@ -134,7 +157,7 @@ watch("teams", v => { teams = v ? Object.keys(v).sort().map(k => v[k]) : []; if 
   render() });
 watch("scores", v => { scores = v || {}; render() });
 watch("answers", v => { ans = v || {}; render() });
-watch("live", v => { live = v; const rk = document.getElementById("rick"); if (rk && (!v || String(v.r) !== rk.dataset.r || !["q", "qa"].includes(v.ph))) rk.remove(); render() });
+watch("live", v => { live = v; const rk = document.getElementById("rick"); if (rk && (!v || String(v.r) !== rk.dataset.r || !["q", "qa"].includes(v.ph))) { rk.remove(); pv?.box?.classList.remove("show"); pv?.box?.removeAttribute("style"); try { pv?.p?.pauseVideo() } catch (e) {} } if (v?.pv && team !== null) warmPv(v.pv); else if (!v?.pv && pv) dropPv(); render() });
 
 // Garde l'écran allumé pendant la partie
 let lock = null;

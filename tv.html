@@ -267,7 +267,9 @@ function live() {
   if (S.end) return { ph: "end", at: Date.now() };
   const r = R[S.r], ph = PH[S.p], o = { r: S.r, n: R.length, ph, at: Date.now() };
   if (ph === "listen") { o.c4 = r.c4.map((t, i) => ({ i, t })); o.c2 = o.c4.filter(c => r.c2.includes(c.t)) }
-  if (ph === "q") { o.q = r.q; o.choices = r.o.map((t, i) => ({ i, t })); if (r.clip != null && ytOf(S.r)) o.rick = { v: ytOf(S.r), s: r.clip } }
+  if (ph === "q") { o.q = r.q; o.choices = r.o.map((t, i) => ({ i, t })) }
+  // Clip piège (Rick) : les téléphones le préchargent pendant toute la manche et l'affichent quand on répond à la question bonus
+  if (r.clip != null && ytOf(S.r)) o.pv = { v: ytOf(S.r), s: r.clip };
   return o;
 }
 function sync() {
@@ -308,7 +310,7 @@ function render() {
     const ph = PH[S.p];
     if (ph === "intro") stopAll();
     if (ph === "listen") { timer(LISTEN); clip(S.r) }
-    if (ph === "reveal") { confetti(60); showClip(S.r) }
+    if (ph === "reveal") confetti(60);
     if (ph === "q" || ph === "score" || ph === "qa") stopAll();
     if ((ph === "q" || ph === "qa") && R[S.r].img) faces(S.r);
   } else stopAll();
