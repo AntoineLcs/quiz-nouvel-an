@@ -27,7 +27,7 @@ main{flex:1;display:flex;flex-direction:column;justify-content:center;align-item
 .ch b{flex:none;display:grid;place-items:center;width:1.7em;height:1.7em;border-radius:12px;background:rgba(0,0,0,.25)}
 .ch.off{opacity:.12;transform:scale(.96)}
 .ch.win{outline:6px solid #fff;transform:scale(1.03)}
-.teams{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(8px,1.2vw,16px)}
+.teams{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(8px,1.2vw,16px)}
 .tm{background:var(--bg2);border:2px solid var(--line);border-radius:16px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;align-items:center;transition:border-color .3s}
 .tm.ok{border-color:var(--gold)}
 .tm .n{font-weight:600;font-size:clamp(14px,1.5vw,20px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
@@ -111,7 +111,7 @@ const R = (() => { const k = "bonne-annee-2027", b = atob(window.QZ), u = new Ui
 const PTS = [6, 4, 2, 0], BONUS = 3, LISTEN = 30, CLIP = 20;
 const PH = ["intro", "listen", "reveal", "q", "qa", "score"];
 const STAGE = { cash: "Cash", carre: "Carré", duo: "Duo" };
-const DEF = ["Équipe 1", "Équipe 2", "Équipe 3", "Équipe 4"];
+const DEF = ["Équipe 1", "Équipe 2", "Équipe 3", "Équipe 4", "Équipe 5"];
 const L = "ABCD";
 const PHONE = new URL("./", location.href).href;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -293,7 +293,7 @@ function render() {
   } else if (S.end) {
     st = "Fin de partie";
     const o = ranking(), col = (x, c) => x ? `<div class="pod ${c}"><span class="pn">${esc(x.n)}</span><span class="ps">${x.s} pts</span><div class="block">${c === "p1" ? 1 : c === "p2" ? 2 : 3}</div></div>` : "";
-    h = `<p class="sub">Et les grands gagnants sont…</p><div class="podium">${col(o[1], "p2")}${col(o[0], "p1")}${col(o[2], "p3")}</div>` + (o[3] ? `<p class="sub">4<sup>e</sup> : ${esc(o[3].n)} · ${o[3].s} pts</p>` : "") + `<button class="go big-btn" id="lobby">Retour au lobby</button>`;
+    h = `<p class="sub">Et les grands gagnants sont…</p><div class="podium">${col(o[1], "p2")}${col(o[0], "p1")}${col(o[2], "p3")}</div>` + o.slice(3).map((x, i) => `<p class="sub">${i + 4}<sup>e</sup> : ${esc(x.n)} · ${x.s} pts</p>`).join("") + `<button class="go big-btn" id="lobby">Retour au lobby</button>`;
     confetti(260);
   } else {
     const r = R[S.r], ph = PH[S.p]; st = `Manche ${S.r + 1} / ${R.length}`;
@@ -401,7 +401,9 @@ watch("answers", v => { A = v || {}; teams() });
 watch("teams", v => {
   if (!v) { seen = false; if (online) put("teams", DEF); return }
   seen = true;
-  { T = DEF.map((d, i) => String(v[i] || d).slice(0, 30)); if (S.start) render(); else teams() }
+  // Équipe ajoutée après coup : la créer dans la base pour que les téléphones la voient
+  DEF.forEach((d, i) => { if (v[i] == null) put("teams/" + i, d) });
+  { T = DEF.map((d, i) => String(v[i] || d).slice(0, 30)); if (S.start || S.end) render(); else teams() }
 });
 }
 </script>
